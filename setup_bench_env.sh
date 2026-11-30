@@ -4,7 +4,7 @@
 # Prerequisites: cmake, make, MPI (OpenMPI or MPICH), Python 3, git
 #
 # Usage (fresh machine):
-#   git clone -b neural-cpr-control https://github.com/bika-git/cprepo.git
+#   git clone -b neural-cpr-cnv-2026.10 https://github.com/bika-git/cprepo.git
 #   cd cprepo
 #   bash setup_bench_env.sh
 #
@@ -15,7 +15,7 @@
 #   NJOBS=N              parallel build jobs (default: nproc)
 #   CLEAN_BUILD=1        delete build/ and rebuild the OPM stack from scratch
 #   OPM_COMMON_COMMIT=, OPM_GRID_COMMIT=   follow release/2026.10 instead of
-#                        the pinned commits the results were built with
+#                        the pinned commits of the 2026.10 final release
 #   ZOLTAN_INCLUDE_DIR, ZOLTAN_LIBRARY   Zoltan location (default: Ubuntu's
 #                        libtrilinos-zoltan-dev paths)
 #   LIBTORCH_PREFIX      optional, not needed by the neural CPR policies
@@ -23,7 +23,7 @@
 # What this does:
 #   1. Clones the Dune modules (DUNE_VERSION, v2.11.0), opm-common and opm-grid
 #      (upstream OPM, OPM_RELEASE = release/2026.10), opm-simulators (bika-git,
-#      neural-amg-7feat-allrows, based on that release) and the decks (bika-git/decks:
+#      neural-cpr-cnv-2026.10, based on the 2026.10 final release) and the decks (bika-git/decks:
 #      Norne, SPE9, SPE11A/B, SPE10, Drogon and the spe11_decks collection)
 #   2. Builds the Dune modules via dunecontrol
 #   3. Builds opm-common → opm-grid → opm-simulators (flow)
@@ -58,14 +58,16 @@ CLEAN_BUILD=${CLEAN_BUILD:-0}
 # CMake skips the prefix if the path does not exist.
 LIBTORCH_PREFIX=${LIBTORCH_PREFIX:-}
 DUNE_VERSION=v2.11.0
-# opm-common and opm-grid branch; neural-cpr-control is based on this release.
+# opm-common and opm-grid branch; neural-cpr-cnv-2026.10 is based on the final
+# 2026.10 release of this branch.
 OPM_RELEASE=release/2026.10
-# Exact release commits the published results were built with (the release
-# branch keeps moving, e.g. rc1 changed NNLayer instantiation and Zoltan
-# partitioning).  Set OPM_COMMON_COMMIT= OPM_GRID_COMMIT= to follow the branch.
-OPM_COMMON_COMMIT=${OPM_COMMON_COMMIT-b90f7aebfe601af0cdb104a1285cd140a011ced5}
-OPM_GRID_COMMIT=${OPM_GRID_COMMIT-fa8b05067981f2ef824f5be45cc4975552f9d580}
-OPM_SIM_BRANCH=neural-amg-7feat-allrows
+# Exact commits of the OPM 2026.10 final release ("202610-final" merges of
+# 2026-11-23) that neural-cpr-cnv-2026.10 was built and tested with.  The
+# earlier neural branches used the 2026-10-08 commits b90f7aebf (opm-common) and
+# fa8b05067 (opm-grid).  Set OPM_COMMON_COMMIT= OPM_GRID_COMMIT= to follow the branch.
+OPM_COMMON_COMMIT=${OPM_COMMON_COMMIT-f1caa59f177c50edc7ff75421c6e089822ebefa9}
+OPM_GRID_COMMIT=${OPM_GRID_COMMIT-c948fced251327be37c69a15263cb25ce1efa3b5}
+OPM_SIM_BRANCH=neural-cpr-cnv-2026.10
 DECKS_BRANCH=neural-cpr-control
 
 DUNE_PREFIX_PATH="\
