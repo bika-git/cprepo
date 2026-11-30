@@ -4,7 +4,7 @@
 # Prerequisites: cmake, make, MPI (OpenMPI or MPICH), Python 3, git
 #
 # Usage (fresh machine):
-#   git clone -b neural-cpr-master https://github.com/bika-git/cprepo.git
+#   git clone -b neural-cpr-cnv-master https://github.com/bika-git/cprepo.git
 #   cd cprepo
 #   bash setup_bench_env.sh
 #
@@ -23,9 +23,10 @@
 # What this does:
 #   1. Clones the Dune modules (DUNE_VERSION, v2.11.0), opm-common and opm-grid
 #      (upstream OPM, OPM_BRANCH = master), opm-simulators (bika-git,
-#      neural-amg-7feat-allrows-master: the neural-amg-7feat-allrows commits on
-#      neural-cpr-master, i.e. on upstream master; neural-amg-7feat-allrows
-#      itself stays on release/2026.10) and the decks (bika-git/decks: Norne,
+#      neural-cpr-cnv-master: neural-amg-7feat-allrows-master plus the
+#      convergence-input, model-metadata and failure-handling commits, on
+#      upstream master; the same work on the 2026.10 final release is
+#      neural-cpr-cnv-2026.10) and the decks (bika-git/decks: Norne,
 #      SPE9, SPE11A/B, SPE10, Drogon and the spe11_decks collection)
 #   2. Builds the Dune modules via dunecontrol
 #   3. Builds opm-common → opm-grid → opm-simulators (flow)
@@ -60,8 +61,8 @@ CLEAN_BUILD=${CLEAN_BUILD:-0}
 # CMake skips the prefix if the path does not exist.
 LIBTORCH_PREFIX=${LIBTORCH_PREFIX:-}
 DUNE_VERSION=v2.11.0
-# opm-common and opm-grid branch; neural-amg-7feat-allrows-master is based on
-# upstream master.
+# opm-common and opm-grid branch; neural-cpr-cnv-master is based on upstream
+# master.
 OPM_BRANCH=master
 # Master commits of the same day as the opm-simulators master that
 # neural-cpr-master is based on (3469fc014, 2026-11-23).  Master moves daily and
@@ -70,7 +71,7 @@ OPM_BRANCH=master
 # were built on release/2026.10 (opm-common b90f7aebf, opm-grid fa8b05067).
 OPM_COMMON_COMMIT=${OPM_COMMON_COMMIT-4b238a130158479a86aac612325ec373445a6ae1}
 OPM_GRID_COMMIT=${OPM_GRID_COMMIT-5794dd681c243dffa20a8f6af2f9c5f84a12abcc}
-OPM_SIM_BRANCH=neural-amg-7feat-allrows-master
+OPM_SIM_BRANCH=neural-cpr-cnv-master
 DECKS_BRANCH=neural-cpr-control
 
 DUNE_PREFIX_PATH="\
