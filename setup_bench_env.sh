@@ -30,8 +30,8 @@
 #   1. Clones the Dune modules (DUNE_VERSION, v2.11.0), opm-common and opm-grid
 #      (upstream OPM, OPM_RELEASE = release/2026.10), opm-simulators (bika-git,
 #      neural-cpr-cnv-2026.10, based on the 2026.10 final release) and the decks (bika-git/decks:
-#      Norne, SPE9, SPE11A/B, SPE10, Drogon, Smeaheia and the spe11_decks collection),
-#      and unpacks Sleipner's gzipped grid file if the decks have it
+#      Norne, SPE9, SPE11A/B, SPE10, Drogon, Smeaheia, Sleipner and the spe11_decks
+#      collection), and unpacks Sleipner's gzipped grid file
 #   2. Builds the Dune modules via dunecontrol
 #   3. Builds opm-common → opm-grid → opm-simulators (flow)
 #   4. Writes build/BUILD_COMMITS.txt: the commit of every module built and of the
@@ -77,8 +77,8 @@ OPM_SIM_BRANCH=neural-cpr-cnv-2026.10
 # The opm-simulators commit the published results were computed with.
 OPM_SIM_COMMIT=${OPM_SIM_COMMIT-497afcc63989e6ebd34ce2fd1ee839f988e4b28c}
 DECKS_BRANCH=neural-cpr-control
-# Decks: the commit of the published results.
-DECKS_COMMIT=${DECKS_COMMIT-a140f1c974f980e24d3703639e2af43b9747c641}
+# Decks: the commit of the published results (a140f1c974f9) plus sleipner/.
+DECKS_COMMIT=${DECKS_COMMIT-4c41a055554a51e7d9a31b8087334a9bb0ce1eac}
 SETUP_ALLOW_UNPINNED=${SETUP_ALLOW_UNPINNED:-0}
 
 DUNE_PREFIX_PATH="\
@@ -205,13 +205,12 @@ clone_repo opm-grid   "https://github.com/OPM/opm-grid.git"   "$OPM_RELEASE" "$O
 # doc/neural_cpr training scripts.
 clone_repo opm-simulators "https://github.com/bika-git/opm-simulators.git" "$OPM_SIM_BRANCH" "$OPM_SIM_COMMIT"
 
-# decks: Norne, SPE9, SPE11A/B, SPE10, Drogon, Smeaheia, spe11_decks (replaces
-# opm-tests).
+# decks: Norne, SPE9, SPE11A/B, SPE10, Drogon, Smeaheia, Sleipner, spe11_decks
+# (replaces opm-tests).
 clone_repo decks "https://github.com/bika-git/decks.git" "$DECKS_BRANCH" "$DECKS_COMMIT"
 
-# Sleipner's grid file (decks/sleipner/) is over GitHub's file size limit and is
-# stored gzipped.  Unpack it when it is missing, or older than the .gz (after a
-# decks update).  Nothing to do while the decks have no sleipner/.
+# Sleipner's grid file is over GitHub's file size limit and is stored gzipped.
+# Unpack it when it is missing, or older than the .gz (after a decks update).
 SLEIPNER_GRID=$CURRENT_DIRECTORY/decks/sleipner/Sleipner_Reference_Model_cleaned.grdecl
 if [[ "$SLEIPNER_GRID.gz" -nt "$SLEIPNER_GRID" ]]; then
     echo "  unpacking decks/sleipner/Sleipner_Reference_Model_cleaned.grdecl.gz"
