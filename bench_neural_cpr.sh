@@ -41,7 +41,8 @@
 #                         that is likely to be chopped anyway
 #       neural-amg+abort  both
 #     Their models are trained elsewhere (doc/neural_cpr/train_cpr_amg_policy.py,
-#     train_abort_policy.py); set AMG_MODEL / ABORT_MODEL, or NEW_POLICIES=0.
+#     train_abort_policy.py).  Defaults: pair 1 of the main set in models/
+#     (models/README.md); set AMG_MODEL / ABORT_MODEL for others, or NEW_POLICIES=0.
 #
 # ── Usage ─────────────────────────────────────────────────────────────────────
 #
@@ -64,6 +65,10 @@
 #   BENCH_HELDOUT=1 ./bench_neural_cpr.sh              # also test Sleipner/SPE10 held-out decks
 #   NEW_POLICIES=0 ./bench_neural_cpr.sh               # skip the neural AMG / abort arms
 #   NEW_POLICY_ARMS="neural-amg" ./bench_neural_cpr.sh # only some of them
+#   AMG_MODEL=$PWD/models/amg/5in_6deck_rel2_p2.model ABORT_MODEL=$PWD/models/abort/cnv_6deck_rel2_s1.model \
+#       OUTDIR=$PWD/tmp/bench_pair2 ./bench_neural_cpr.sh   # pair 2 of the main set, in its own output
+#                                                      # folder (pair 3: _p3 with _s2)
+#   AMG_AFTER_FAILURE=0 ./bench_neural_cpr.sh          # let the neural AMG model act from the first step
 #   SPE11B_NPROCS=32 ...                               # SPE11B at 32 ranks (default 16)
 #   MPI_ARGS="" ./bench_neural_cpr.sh                  # drop the default "--bind-to none"
 #                                                      # (only ever used when NPROCS > 1)
@@ -156,16 +161,23 @@ SWEEP_CSVS=(
 TRAINING_CSV=$SCRIPT_DIR/models/cpr_training_data.csv
 MODEL=${MODEL:-$SCRIPT_DIR/models/cpr_policy_retrained.model}
 ENCODER_PRETRAINED=$SCRIPT_DIR/models/cpr_encoder_pretrained.npz
-OUTDIR=$SCRIPT_DIR/tmp/bench_neural_cpr
+OUTDIR=${OUTDIR:-$SCRIPT_DIR/tmp/bench_neural_cpr}
 
-# Neural AMG and neural abort policies (Flow from opm-simulators neural-cpr-control),
-# run on Flow's default solver and CPR reuse.  Defaults: the models evaluated in
-# neural_cpr_snapshot_20261015 (both trained on SPE11A, Norne and SPE9).
+# Neural AMG and neural abort policies (Flow from opm-simulators neural-cpr-cnv-2026.10),
+# run on Flow's default solver and CPR reuse.  Defaults: pair 1 of the main set
+# described in models/README.md: the neural AMG model with five inputs and the
+# neural abort model (OPM 2026.10 final retrain).  Pairs 2 and 3 are
+# models/amg/5in_6deck_rel2_p{2,3}.model with models/abort/cnv_6deck_rel2_s{1,2}.model.
+# AMG_AFTER_FAILURE=1 keeps the neural AMG model at Flow's damping and coarsening
+# target until the run's first linear-solver failure (OPM_NEURAL_CPR_AMG_AFTER_FAILURE);
+# set it to 0 for the earlier models in models/amg_policy/, which were benchmarked
+# without that rule.
 NEW_POLICIES=${NEW_POLICIES:-1}
 NEW_POLICY_ARMS=${NEW_POLICY_ARMS:-"neural-amg neural-abort neural-amg+abort"}
-AMG_MODEL=${AMG_MODEL:-$SCRIPT_DIR/models/amg_policy/cpr_amg_policy_7feat_allrows_newton_x3.model}
-ABORT_MODEL=${ABORT_MODEL:-$SCRIPT_DIR/models/abort_policy/abort_spe11a_norne_spe9.model}
+AMG_MODEL=${AMG_MODEL:-$SCRIPT_DIR/models/amg/5in_6deck_rel2_p1.model}
+ABORT_MODEL=${ABORT_MODEL:-$SCRIPT_DIR/models/abort/cnv_6deck_rel2_s0.model}
 AMG_MIN_GAIN=${AMG_MIN_GAIN:-0.05}
+AMG_AFTER_FAILURE=${AMG_AFTER_FAILURE:-1}
 ABORT_THRESHOLD=${ABORT_THRESHOLD:-0.95}
 
 # CPR variant labels the neural-v3 policy may not pick on SPE11: 16-23
@@ -250,7 +262,8 @@ run_deck() {
 run_plain() {
     (
         unset OPM_NEURAL_CPR_WEIGHTS OPM_NEURAL_CPR_FORBID_LABELS OPM_NEURAL_CPR_ACTIONS \
-              OPM_NEURAL_CPR_MIN_GAIN OPM_CPR_ABORT_MODEL OPM_CPR_ABORT_THRESHOLD OPM_CPR_SWEEP_LOG
+              OPM_NEURAL_CPR_MIN_GAIN OPM_CPR_ABORT_MODEL OPM_CPR_ABORT_THRESHOLD OPM_CPR_SWEEP_LOG \
+              OPM_NEURAL_CPR_AMG_AFTER_FAILURE
         export OPM_NEURAL_CPR_DISABLE=1
         run_deck "$@"
     )
@@ -411,10 +424,12 @@ run_new_policies() {
         (
             unset OPM_NEURAL_CPR_WEIGHTS OPM_NEURAL_CPR_ACTIONS OPM_NEURAL_CPR_MIN_GAIN \
                   OPM_NEURAL_CPR_CONFIDENCE OPM_NEURAL_CPR_FORBID_LABELS OPM_NEURAL_CPR_DISABLE \
-                  OPM_CPR_ABORT_MODEL OPM_CPR_ABORT_THRESHOLD OPM_CPR_SWEEP_LOG
+                  OPM_CPR_ABORT_MODEL OPM_CPR_ABORT_THRESHOLD OPM_CPR_SWEEP_LOG \
+                  OPM_NEURAL_CPR_AMG_AFTER_FAILURE
             if [[ "$arm" == neural-amg* ]]; then
                 export OPM_NEURAL_CPR_WEIGHTS="$AMG_MODEL" OPM_NEURAL_CPR_ACTIONS=amg
                 export OPM_NEURAL_CPR_MIN_GAIN="$AMG_MIN_GAIN"
+                if [[ "$AMG_AFTER_FAILURE" == 1 ]]; then export OPM_NEURAL_CPR_AMG_AFTER_FAILURE=1; fi
             else
                 export OPM_NEURAL_CPR_DISABLE=1
             fi
@@ -795,7 +810,7 @@ if [[ $BENCH_HELDOUT -eq 1 ]]; then
 fi
 if (( NEW_POLICIES == 1 )); then
     echo "    All decks, Flow's default solver and CPR reuse: $NEW_POLICY_ARMS"
-    echo "      neural AMG model      : $AMG_MODEL (min gain $AMG_MIN_GAIN)"
+    echo "      neural AMG model      : $AMG_MODEL (min gain $AMG_MIN_GAIN, after-failure rule $AMG_AFTER_FAILURE)"
     echo "      neural abort model    : $ABORT_MODEL (threshold $ABORT_THRESHOLD)"
 fi
 # MPI_ARGS only reaches mpirun when NPROCS > 1 (see set_flow_cmd), so don't

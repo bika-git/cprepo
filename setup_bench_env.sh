@@ -37,8 +37,9 @@
 # The neural AMG and neural abort models are not built here: they come from
 # training (opm-simulators/doc/neural_cpr/) or from a package_neural_cpr_model.sh
 # bundle; the scripts expect
-#   models/amg_policy/cpr_amg_policy.model
-#   models/abort_policy/abort_spe11a_norne_spe9.model
+#   models/amg/5in_6deck_rel2_p1.model       (with its .model.meta)
+#   models/abort/cnv_6deck_rel2_s0.model     (with its .model.meta)
+# which are in the repository (models/README.md).
 
 set -euo pipefail
 
@@ -262,7 +263,8 @@ echo "  Run the benchmark (32 ranks x 2 threads, as for the published results):"
 echo "    NPROCS=32 FLOW_THREADS=2 MPI_ARGS=\"--bind-to none\" ./bench_neural_cpr.sh"
 echo ""
 echo "  Neural AMG + neural abort against plain flow on one deck:"
-echo "    ./compare_neural_cpr.sh --amg-model models/amg_policy/cpr_amg_policy.model \\"
-echo "        --abort-model models/abort_policy/abort_spe11a_norne_spe9.model \\"
+echo "    OPM_NEURAL_CPR_AMG_AFTER_FAILURE=1 ./compare_neural_cpr.sh \\"
+echo "        --amg-model models/amg/5in_6deck_rel2_p1.model \\"
+echo "        --abort-model models/abort/cnv_6deck_rel2_s0.model \\"
 echo "        --deck decks/spe9/SPE9.DATA --np 32 --threads 2 --mpi-args \"--bind-to none\""
 echo "========================================"
