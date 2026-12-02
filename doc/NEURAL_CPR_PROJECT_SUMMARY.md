@@ -104,8 +104,9 @@ carry over to new decks.
 
 - `compare_neural_cpr.sh`: plain Flow and each neural policy on one deck, one after another (see
   `COMPARE_NEURAL_CPR_README.md`).
-- `bench_neural_cpr.sh`: the whole pipeline (sweep, label, train, benchmark) over many decks; with
-  `FRESH_SWEEP=0 SKIP_TRAIN=1` it only benchmarks.
+- `bench_neural_cpr.sh`: Flow's default and the neural AMG and abort arms over many decks, with
+  seen and unseen runs on SPE11A and SPE11B (until 2026-12-02 it also ran the CPR variant policy and
+  could regenerate its sweep and training data).
 
 All benchmark runs below use 32 MPI ranks × 2 threads with `--bind-to none` on `cno-0008`.
 

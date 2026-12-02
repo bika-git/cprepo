@@ -8,14 +8,20 @@
 #   cd cprepo
 #   bash setup_bench_env.sh
 #
-# Rerunning is safe: existing checkouts are left on their current branch (with
-# a warning if it is not the expected one) and builds are incremental.
+# Every module is pinned to an exact commit (see "configurable" below).  On a
+# rerun, a clean checkout on the expected branch that is behind its pin is
+# fast-forwarded to it; a checkout with local changes to tracked files, on
+# another branch, or ahead of / diverged from its pin stops the script with an
+# error.  A checkout that is already at its pin needs no network.  Builds are
+# incremental.
 #
 # Environment overrides:
 #   NJOBS=N              parallel build jobs (default: nproc)
 #   CLEAN_BUILD=1        delete build/ and rebuild the OPM stack from scratch
-#   OPM_COMMON_COMMIT=, OPM_GRID_COMMIT=   follow release/2026.10 instead of
-#                        the pinned commits of the 2026.10 final release
+#   OPM_COMMON_COMMIT=, OPM_GRID_COMMIT=, OPM_SIM_COMMIT=, DECKS_COMMIT=
+#                        an empty value follows the branch tip instead of the pin
+#   SETUP_ALLOW_UNPINNED=1   build checkouts that fail the checks above anyway
+#                        (on purpose; they are then recorded as such)
 #   ZOLTAN_INCLUDE_DIR, ZOLTAN_LIBRARY   Zoltan location (default: Ubuntu's
 #                        libtrilinos-zoltan-dev paths)
 #   LIBTORCH_PREFIX      optional, not needed by the neural CPR policies
@@ -24,22 +30,21 @@
 #   1. Clones the Dune modules (DUNE_VERSION, v2.11.0), opm-common and opm-grid
 #      (upstream OPM, OPM_RELEASE = release/2026.10), opm-simulators (bika-git,
 #      neural-cpr-cnv-2026.10, based on the 2026.10 final release) and the decks (bika-git/decks:
-#      Norne, SPE9, SPE11A/B, SPE10, Drogon and the spe11_decks collection)
+#      Norne, SPE9, SPE11A/B, SPE10, Drogon, Smeaheia and the spe11_decks collection),
+#      and unpacks Sleipner's gzipped grid file if the decks have it
 #   2. Builds the Dune modules via dunecontrol
 #   3. Builds opm-common → opm-grid → opm-simulators (flow)
-#   4. Generates the 24 CPR solver config JSONs required by bench_neural_cpr.sh
+#   4. Writes build/BUILD_COMMITS.txt: the commit of every module built and of the
+#      decks, the compiler, the MPI and the checksum of the flow binary.
+#      bench_neural_cpr.sh prints it and warns if anything has changed since.
 #
 # After completion:
 #   build/opm-simulators/bin/flow          — flow simulator
+#   build/BUILD_COMMITS.txt                — what was built
 #   decks/{norne,spe9,spe11pyopm,...}/     — reservoir decks
-#   cpr_sweep_data/sweep_spe11/configs/    — label_00.json … label_23.json
 #
-# The neural AMG and neural abort models are not built here: they come from
-# training (opm-simulators/doc/neural_cpr/) or from a package_neural_cpr_model.sh
-# bundle; the scripts expect
-#   models/amg/5in_6deck_rel2_p1.model       (with its .model.meta)
-#   models/abort/cnv_6deck_rel2_s0.model     (with its .model.meta)
-# which are in the repository (models/README.md).
+# The neural AMG and neural abort models are not built here: they are in the
+# repository, in models/ (models/README.md).
 
 set -euo pipefail
 
@@ -69,7 +74,12 @@ OPM_RELEASE=release/2026.10
 OPM_COMMON_COMMIT=${OPM_COMMON_COMMIT-f1caa59f177c50edc7ff75421c6e089822ebefa9}
 OPM_GRID_COMMIT=${OPM_GRID_COMMIT-c948fced251327be37c69a15263cb25ce1efa3b5}
 OPM_SIM_BRANCH=neural-cpr-cnv-2026.10
+# The opm-simulators commit the published results were computed with.
+OPM_SIM_COMMIT=${OPM_SIM_COMMIT-497afcc63989e6ebd34ce2fd1ee839f988e4b28c}
 DECKS_BRANCH=neural-cpr-control
+# Decks: the commit of the published results.
+DECKS_COMMIT=${DECKS_COMMIT-a140f1c974f980e24d3703639e2af43b9747c641}
+SETUP_ALLOW_UNPINNED=${SETUP_ALLOW_UNPINNED:-0}
 
 DUNE_PREFIX_PATH="\
 $CURRENT_DIRECTORY/dune-common/build-cmake;\
@@ -112,12 +122,16 @@ echo "========================================"
 echo "  Step 1 — clone repositories"
 echo "========================================"
 
-# clone_repo DIR URL REF [COMMIT]: clone REF (branch or tag) into DIR and, if
-# COMMIT is given, reset the branch to that commit.  An existing checkout is
-# left alone, so local work is never switched away or overwritten; it only
-# warns when the checkout is not on REF (or not at COMMIT).
+# clone_repo DIR URL REF [COMMIT]: make DIR a checkout of REF (a branch or a
+# tag) at COMMIT (default: the tag's commit, or the tip of the branch on origin).
+#   missing                                  clone REF, then reset to COMMIT
+#   at COMMIT                                nothing to do
+#   clean, on REF, behind COMMIT             fast-forward to COMMIT
+#   local changes to tracked files, another branch, or COMMIT not a
+#   fast-forward (ahead or diverged)         error; SETUP_ALLOW_UNPINNED=1
+#                                            builds it as it is, with a warning
 clone_repo() {
-    local dir=$CURRENT_DIRECTORY/$1 url=$2 ref=$3 commit=${4:-}
+    local name=$1 dir=$CURRENT_DIRECTORY/$1 url=$2 ref=$3 commit=${4:-}
     if [[ ! -d "$dir" ]]; then
         git -c advice.detachedHead=false clone --branch "$ref" "$url" "$dir"
         if [[ -n "$commit" ]]; then
@@ -125,18 +139,58 @@ clone_repo() {
         fi
         return 0
     fi
-    local current
-    current=$(git -C "$dir" describe --tags --exact-match 2>/dev/null \
-              || git -C "$dir" branch --show-current)
-    if [[ "$current" != "$ref" ]]; then
-        echo "  WARNING: $1 already present on '${current:-detached HEAD}', expected $ref;" \
-             "leaving it as is (run: git -C $dir checkout $ref)"
-    elif [[ -n "$commit" && "$(git -C "$dir" rev-parse HEAD)" != "$commit" ]]; then
-        echo "  WARNING: $1 on $ref but not at the pinned commit ${commit:0:9};" \
-             "leaving it as is"
+    local is_tag=0 target="" head current problem=""
+    if git -C "$dir" show-ref --verify --quiet "refs/tags/$ref"; then
+        is_tag=1
+        target=${commit:-$(git -C "$dir" rev-parse "refs/tags/$ref^{commit}")}
+    elif [[ -n "$commit" ]]; then
+        # Pinned: the network is needed only if the checkout does not have the commit yet.
+        target=$commit
+        if ! git -C "$dir" cat-file -e "$commit^{commit}" 2>/dev/null; then
+            git -C "$dir" fetch --quiet origin "$ref" 2>/dev/null || true
+        fi
+    elif git -C "$dir" fetch --quiet origin "$ref" 2>/dev/null; then
+        # Not pinned: follow the tip of the branch on origin.
+        target=$(git -C "$dir" rev-parse FETCH_HEAD)
     else
-        echo "  $1 already present on $ref${commit:+ at ${commit:0:9}}"
+        echo "  WARNING: $name: could not fetch $ref from origin; using the local origin/$ref"
+        target=$(git -C "$dir" rev-parse --verify --quiet "refs/remotes/origin/$ref" || true)
     fi
+    if [[ -z "$target" ]] || ! git -C "$dir" cat-file -e "$target^{commit}" 2>/dev/null; then
+        problem="does not have the commit to build (${target:-tip of $ref}), and it could not be fetched"
+    fi
+    head=$(git -C "$dir" rev-parse HEAD)
+    current=$(git -C "$dir" branch --show-current)
+    if [[ -z "$problem" && -n "$(git -C "$dir" status --porcelain --untracked-files=no)" ]]; then
+        problem="has local changes to tracked files"
+    fi
+    if [[ -z "$problem" && $is_tag == 0 && "$current" != "$ref" ]]; then
+        problem="is on '${current:-a detached HEAD}', expected branch $ref"
+    fi
+    if [[ -z "$problem" ]]; then
+        if [[ "$head" == "$(git -C "$dir" rev-parse "$target^{commit}")" ]]; then
+            echo "  $name at $ref ${head:0:12}"
+            return 0
+        fi
+        if (( is_tag == 0 )) && git -C "$dir" merge-base --is-ancestor "$head" "$target"; then
+            git -C "$dir" merge --ff-only --quiet "$target"
+            echo "  $name fast-forwarded on $ref: ${head:0:12} -> ${target:0:12}"
+            return 0
+        fi
+        if (( is_tag == 1 )); then
+            problem="is at ${head:0:12}, not at $ref (${target:0:12})"
+        else
+            problem="is at ${head:0:12}, which is not behind the pinned ${target:0:12} (ahead or diverged)"
+        fi
+    fi
+    if [[ "$SETUP_ALLOW_UNPINNED" == 1 ]]; then
+        echo "  WARNING: $name $problem; building it as it is (SETUP_ALLOW_UNPINNED=1)"
+        return 0
+    fi
+    echo "ERROR: $name $problem." >&2
+    echo "  Bring $dir to $ref${target:+ at ${target:0:12}} (commit or stash local work first)," >&2
+    echo "  or rerun with SETUP_ALLOW_UNPINNED=1 to build it as it is." >&2
+    exit 1
 }
 
 for module in common geometry grid istl; do
@@ -149,10 +203,21 @@ clone_repo opm-grid   "https://github.com/OPM/opm-grid.git"   "$OPM_RELEASE" "$O
 
 # opm-simulators: NeuralCprPolicy, neural AMG and abort policies, deck guards,
 # doc/neural_cpr training scripts.
-clone_repo opm-simulators "https://github.com/bika-git/opm-simulators.git" "$OPM_SIM_BRANCH"
+clone_repo opm-simulators "https://github.com/bika-git/opm-simulators.git" "$OPM_SIM_BRANCH" "$OPM_SIM_COMMIT"
 
-# decks: Norne, SPE9, SPE11A/B, SPE10, Drogon, spe11_decks (replaces opm-tests).
-clone_repo decks "https://github.com/bika-git/decks.git" "$DECKS_BRANCH"
+# decks: Norne, SPE9, SPE11A/B, SPE10, Drogon, Smeaheia, spe11_decks (replaces
+# opm-tests).
+clone_repo decks "https://github.com/bika-git/decks.git" "$DECKS_BRANCH" "$DECKS_COMMIT"
+
+# Sleipner's grid file (decks/sleipner/) is over GitHub's file size limit and is
+# stored gzipped.  Unpack it when it is missing, or older than the .gz (after a
+# decks update).  Nothing to do while the decks have no sleipner/.
+SLEIPNER_GRID=$CURRENT_DIRECTORY/decks/sleipner/Sleipner_Reference_Model_cleaned.grdecl
+if [[ "$SLEIPNER_GRID.gz" -nt "$SLEIPNER_GRID" ]]; then
+    echo "  unpacking decks/sleipner/Sleipner_Reference_Model_cleaned.grdecl.gz"
+    gzip -dc "$SLEIPNER_GRID.gz" > "$SLEIPNER_GRID.part"
+    mv "$SLEIPNER_GRID.part" "$SLEIPNER_GRID"
+fi
 
 for f in "$ZOLTAN_INCLUDE_DIR/zoltan.h" "$ZOLTAN_LIBRARY"; do
     [[ -e "$f" ]] || echo "  WARNING: $f not found; set ZOLTAN_INCLUDE_DIR/ZOLTAN_LIBRARY" \
@@ -216,39 +281,45 @@ cmake -DUSE_MPI=1 \
 make -j"$NJOBS" flow
 cd "$CURRENT_DIRECTORY"
 
-# ── 4. Generate CPR solver config JSONs ───────────────────────────────────────
+# ── 4. Build record ───────────────────────────────────────────────────────────
 #
-#   bench_neural_cpr.sh auto-selects the best SPE11 baseline from 24 configs stored
-#   in cpr_sweep_data/sweep_spe11/configs/label_00.json … label_23.json.
-#   Label encoding: label = dec*8 + cprw*4 + fine*2 + coarse
-#     dec  : 0=quasiimpes  1=trueimpes  2=trueimpesanalytic
-#     cprw : 0=cpr         1=cprw
-#     fine : 0=paroverilu0 1=dilu       (fine smoother)
-#     coarse: 0=ilu0       1=dilu       (AMG coarse smoother)
-#   The configs come from the sweep's own generator (run_sweep.py), so they
-#   match the sweep data exactly: Flow's CPR settings (tol 0.005, maxiter 20,
-#   use_well_weights=false for cprw), i.e. label 12 is Flow's default solver
-#   (label 8 on decks without wells, where cpr and cprw coincide).
+#   build/BUILD_COMMITS.txt: the commit and state of every module and of the decks,
+#   the compiler and the MPI, and the checksum of the flow binary.
+#   bench_neural_cpr.sh prints it and warns when the binary or a checkout has
+#   changed since.
 
-echo ""
-echo "========================================"
-echo "  Step 4 — generate CPR solver configs"
-echo "========================================"
-
-python3 -B - <<'PYEOF'
-import os, pathlib, sys
-
-ROOT = pathlib.Path(os.environ.get("CURRENT_DIRECTORY", "."))
-sys.path.insert(0, str(ROOT / "opm-simulators/doc/neural_cpr"))
-from run_sweep import write_configs
-
-OUT = ROOT / "cpr_sweep_data/sweep_spe11/configs"
-paths = write_configs(OUT)
-for label in sorted(paths):
-    print(f"  wrote {paths[label].name}")
-
-print(f"  {len(paths)} configs written to {OUT}")
-PYEOF
+record_module() {   # record_module NAME DIR
+    local name=$1 dir=$2 commit ref state=clean
+    if ! commit=$(git -C "$dir" rev-parse HEAD 2>/dev/null); then
+        printf "%-16s %-42s %-26s %s\n" "$name" "-" "-" "-"     # not a git checkout
+        return 0
+    fi
+    ref=$(git -C "$dir" branch --show-current)
+    if [[ -z "$ref" ]]; then
+        ref=$(git -C "$dir" describe --tags --exact-match 2>/dev/null || echo "detached")
+    fi
+    if [[ -n "$(git -C "$dir" status --porcelain --untracked-files=no)" ]]; then state=modified; fi
+    printf "%-16s %-42s %-26s %s\n" "$name" "$commit" "$ref" "$state"
+}
+file_md5() { { md5sum "$1" 2>/dev/null || md5 -q "$1" 2>/dev/null; } | cut -d' ' -f1; }
+first_line() { sed -n '/./{p;q;}'; }
+{
+    cache=build/opm-simulators/CMakeCache.txt
+    cxx=$(sed -n 's/^CMAKE_CXX_COMPILER:[A-Z]*=//p' "$cache")
+    mpi=$(sed -n 's/^MPIEXEC_EXECUTABLE:[A-Z]*=//p' "$cache")
+    cpu=$(sed -n 's/^model name[^:]*: *//p' /proc/cpuinfo 2>/dev/null | first_line || true)
+    if [[ -z "$cpu" ]]; then cpu=$(sysctl -n machdep.cpu.brand_string 2>/dev/null || uname -m); fi
+    echo "# Written by setup_bench_env.sh on $(date '+%F %T') after building flow."
+    echo "# compiler: $("$cxx" --version 2>/dev/null | first_line || true)"
+    echo "# MPI:      $("${mpi:-mpirun}" --version 2>/dev/null | first_line || true)"
+    echo "# CPU:      $cpu"
+    echo "# module          commit                                     ref                        state"
+    record_module cprepo "$CURRENT_DIRECTORY"
+    for module in dune-common dune-geometry dune-grid dune-istl opm-common opm-grid opm-simulators decks; do
+        record_module "$module" "$CURRENT_DIRECTORY/$module"
+    done
+    printf "%-16s %-42s %s\n" "flow" "$(file_md5 build/opm-simulators/bin/flow)" "build/opm-simulators/bin/flow (md5)"
+} > build/BUILD_COMMITS.txt
 
 # ── Done ──────────────────────────────────────────────────────────────────────
 
@@ -256,11 +327,11 @@ echo ""
 echo "========================================"
 echo "  Setup complete"
 echo "  flow binary : $CURRENT_DIRECTORY/build/opm-simulators/bin/flow"
+echo "  build record: $CURRENT_DIRECTORY/build/BUILD_COMMITS.txt"
 echo "  decks       : $CURRENT_DIRECTORY/decks/"
-echo "  configs     : $CURRENT_DIRECTORY/cpr_sweep_data/sweep_spe11/configs/"
 echo ""
 echo "  Run the benchmark (32 ranks x 2 threads, as for the published results):"
-echo "    NPROCS=32 FLOW_THREADS=2 MPI_ARGS=\"--bind-to none\" ./bench_neural_cpr.sh"
+echo "    NPROCS=32 FLOW_THREADS=2 ./bench_neural_cpr.sh"
 echo ""
 echo "  Neural AMG + neural abort against plain flow on one deck:"
 echo "    OPM_NEURAL_CPR_AMG_AFTER_FAILURE=1 ./compare_neural_cpr.sh \\"
