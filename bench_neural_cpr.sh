@@ -36,10 +36,15 @@
 #     flow_default / baseline / neural-v3 / neural-reuse for each deck, plus the
 #     neural policies of neural-cpr-control on Flow's default solver:
 #       neural-amg        neural AMG policy: prolongation damping and coarsening
-#                         target of the pressure AMG at each CPR setup rebuild
+#                         target of the pressure AMG at each CPR setup rebuild.
+#                         With the after-failure rule: it keeps Flow's values
+#                         until the run's first linear-solver failure
+#       neural-amg-norule the same model without the rule: it acts from the
+#                         first step
 #       neural-abort      neural abort policy: gives up on a timestep attempt
 #                         that is likely to be chopped anyway
-#       neural-amg+abort  both
+#       neural-amg+abort          neural-amg and neural-abort together
+#       neural-amg-norule+abort   neural-amg-norule and neural-abort together
 #     Their models are trained elsewhere (doc/neural_cpr/train_cpr_amg_policy.py,
 #     train_abort_policy.py).  Defaults: pair 1 of the main set in models/
 #     (models/README.md); set AMG_MODEL / ABORT_MODEL for others, or NEW_POLICIES=0.
@@ -68,7 +73,8 @@
 #   AMG_MODEL=$PWD/models/amg/5in_6deck_rel2_p2.model ABORT_MODEL=$PWD/models/abort/cnv_6deck_rel2_s1.model \
 #       OUTDIR=$PWD/tmp/bench_pair2 ./bench_neural_cpr.sh   # pair 2 of the main set, in its own output
 #                                                      # folder (pair 3: _p3 with _s2)
-#   AMG_AFTER_FAILURE=0 ./bench_neural_cpr.sh          # let the neural AMG model act from the first step
+#   AMG_AFTER_FAILURE=0 ./bench_neural_cpr.sh          # no rule in neural-amg and neural-amg+abort either
+#                                                      # (they then repeat the -norule arms)
 #   SPE11B_NPROCS=32 ...                               # SPE11B at 32 ranks (default 16)
 #   MPI_ARGS="" ./bench_neural_cpr.sh                  # drop the default "--bind-to none"
 #                                                      # (only ever used when NPROCS > 1)
@@ -168,12 +174,14 @@ OUTDIR=${OUTDIR:-$SCRIPT_DIR/tmp/bench_neural_cpr}
 # described in models/README.md: the neural AMG model with five inputs and the
 # neural abort model (OPM 2026.10 final retrain).  Pairs 2 and 3 are
 # models/amg/5in_6deck_rel2_p{2,3}.model with models/abort/cnv_6deck_rel2_s{1,2}.model.
-# AMG_AFTER_FAILURE=1 keeps the neural AMG model at Flow's damping and coarsening
-# target until the run's first linear-solver failure (OPM_NEURAL_CPR_AMG_AFTER_FAILURE);
-# set it to 0 for the earlier models in models/amg_policy/, which were benchmarked
-# without that rule.
+# The arms neural-amg and neural-amg+abort run with the after-failure rule
+# (AMG_AFTER_FAILURE=1 sets OPM_NEURAL_CPR_AMG_AFTER_FAILURE): the neural AMG model
+# keeps Flow's damping and coarsening target until the run's first linear-solver
+# failure.  The arms neural-amg-norule and neural-amg-norule+abort run the same
+# models without the rule, so the AMG model acts from the first step.  The earlier
+# models in models/amg_policy/ were benchmarked without the rule.
 NEW_POLICIES=${NEW_POLICIES:-1}
-NEW_POLICY_ARMS=${NEW_POLICY_ARMS:-"neural-amg neural-abort neural-amg+abort"}
+NEW_POLICY_ARMS=${NEW_POLICY_ARMS:-"neural-amg neural-amg-norule neural-abort neural-amg+abort neural-amg-norule+abort"}
 AMG_MODEL=${AMG_MODEL:-$SCRIPT_DIR/models/amg/5in_6deck_rel2_p1.model}
 ABORT_MODEL=${ABORT_MODEL:-$SCRIPT_DIR/models/abort/cnv_6deck_rel2_s0.model}
 AMG_MIN_GAIN=${AMG_MIN_GAIN:-0.05}
@@ -191,7 +199,7 @@ SPE11_FORBID_LABELS=${SPE11_FORBID_LABELS:-16,17,18,19,20,21,22,23}
 if (( NEW_POLICIES == 1 )); then
     for arm in $NEW_POLICY_ARMS; do
         case "$arm" in
-            neural-amg|neural-abort|neural-amg+abort) ;;
+            neural-amg|neural-amg-norule|neural-abort|neural-amg+abort|neural-amg-norule+abort) ;;
             *) echo "ERROR: unknown arm in NEW_POLICY_ARMS: $arm" >&2; exit 1 ;;
         esac
         if [[ "$arm" == neural-amg* && ! -f "$AMG_MODEL" ]]; then
@@ -330,25 +338,25 @@ print_table() {
     # First row is the reference (Δ = —); subsequent rows show Δ vs first row.
     local deck_label=$1; shift
     local ref_w first=1
-    local b18 b10 b12
-    b18=$(printf '─%.0s' {1..18}); b10=$(printf '─%.0s' {1..10}); b12=$(printf '─%.0s' {1..12})
+    local btag b10 b12
+    btag=$(printf '─%.0s' {1..25}); b10=$(printf '─%.0s' {1..10}); b12=$(printf '─%.0s' {1..12})
     echo ""
-    echo "┌${b18}─${b10}─${b10}─${b10}─${b12}┐"
-    printf "│  %-62s│\n" "$deck_label"
-    echo "├${b18}┬${b10}┬${b10}┬${b10}┬${b12}┤"
+    echo "┌${btag}─${b10}─${b10}─${b10}─${b12}┐"
+    printf "│  %-69s│\n" "$deck_label"
+    echo "├${btag}┬${b10}┬${b10}┬${b10}┬${b12}┤"
     # "Δ" and "—" take two and three bytes; printf pads by bytes.
-    printf "│ %-16s │ %8s │ %8s │ %8s │ %11s │\n" "Run" "Newton" "Linear" "Wall (s)" "Δ wall"
-    echo "├${b18}┼${b10}┼${b10}┼${b10}┼${b12}┤"
+    printf "│ %-23s │ %8s │ %8s │ %8s │ %11s │\n" "Run" "Newton" "Linear" "Wall (s)" "Δ wall"
+    echo "├${btag}┼${b10}┼${b10}┼${b10}┼${b12}┤"
     while [[ $# -ge 4 ]]; do
         local tag=$1 rn=$2 rl=$3 rw=$4; shift 4
         if [[ $first -eq 1 ]]; then
             ref_w=$rw; first=0
-            printf "│ %-16s │ %8s │ %8s │ %8s │ %12s │\n" "$tag" "$rn" "$rl" "$rw" "—"
+            printf "│ %-23s │ %8s │ %8s │ %8s │ %12s │\n" "$tag" "$rn" "$rl" "$rw" "—"
         else
-            printf "│ %-16s │ %8s │ %8s │ %8s │ %10s │\n" "$tag" "$rn" "$rl" "$rw" "$(pct_delta "$ref_w" "$rw")"
+            printf "│ %-23s │ %8s │ %8s │ %8s │ %10s │\n" "$tag" "$rn" "$rl" "$rw" "$(pct_delta "$ref_w" "$rw")"
         fi
     done
-    echo "└${b18}┴${b10}┴${b10}┴${b10}┴${b12}┘"
+    echo "└${btag}┴${b10}┴${b10}┴${b10}┴${b12}┘"
 }
 
 policy_check() {
@@ -429,7 +437,9 @@ run_new_policies() {
             if [[ "$arm" == neural-amg* ]]; then
                 export OPM_NEURAL_CPR_WEIGHTS="$AMG_MODEL" OPM_NEURAL_CPR_ACTIONS=amg
                 export OPM_NEURAL_CPR_MIN_GAIN="$AMG_MIN_GAIN"
-                if [[ "$AMG_AFTER_FAILURE" == 1 ]]; then export OPM_NEURAL_CPR_AMG_AFTER_FAILURE=1; fi
+                if [[ "$AMG_AFTER_FAILURE" == 1 && "$arm" != *norule* ]]; then
+                    export OPM_NEURAL_CPR_AMG_AFTER_FAILURE=1
+                fi
             else
                 export OPM_NEURAL_CPR_DISABLE=1
             fi
@@ -463,7 +473,7 @@ new_policy_check() {
     for arm in $NEW_POLICY_ARMS; do
         dbg="$OUTDIR/${prefix}_$(arm_dir "$arm")/$stem.DBG"
         if [[ ! -f "$dbg" ]]; then
-            printf "    %-17s DBG missing\n" "$arm"
+            printf "    %-24s DBG missing\n" "$arm"
             continue
         fi
         note=
@@ -475,7 +485,7 @@ new_policy_check() {
         if [[ "$arm" == *abort ]]; then
             note+="${note:+; }gave up $(grep -c "NeuralAbortPolicy: giving up" "$dbg" || true) timestep attempts"
         fi
-        printf "    %-17s %s\n" "$arm" "$note"
+        printf "    %-24s %s\n" "$arm" "$note"
     done
 }
 
@@ -810,7 +820,7 @@ if [[ $BENCH_HELDOUT -eq 1 ]]; then
 fi
 if (( NEW_POLICIES == 1 )); then
     echo "    All decks, Flow's default solver and CPR reuse: $NEW_POLICY_ARMS"
-    echo "      neural AMG model      : $AMG_MODEL (min gain $AMG_MIN_GAIN, after-failure rule $AMG_AFTER_FAILURE)"
+    echo "      neural AMG model      : $AMG_MODEL (min gain $AMG_MIN_GAIN; after-failure rule $AMG_AFTER_FAILURE, off in the -norule arms)"
     echo "      neural abort model    : $ABORT_MODEL (threshold $ABORT_THRESHOLD)"
 fi
 # MPI_ARGS only reaches mpirun when NPROCS > 1 (see set_flow_cmd), so don't
