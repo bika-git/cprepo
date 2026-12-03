@@ -78,8 +78,9 @@ OPM_RELEASE=release/2026.10
 OPM_COMMON_COMMIT=${OPM_COMMON_COMMIT-f1caa59f177c50edc7ff75421c6e089822ebefa9}
 OPM_GRID_COMMIT=${OPM_GRID_COMMIT-c948fced251327be37c69a15263cb25ce1efa3b5}
 OPM_SIM_BRANCH=neural-cpr-cnv-2026.10
-# The opm-simulators commit the published results were computed with.
-OPM_SIM_COMMIT=${OPM_SIM_COMMIT-497afcc63989e6ebd34ce2fd1ee839f988e4b28c}
+# opm-simulators: the commit of the published results (497afcc63989) plus the
+# switch OPM_CPR_ABORT_AFTER_FAILURE, which changes nothing unless it is set.
+OPM_SIM_COMMIT=${OPM_SIM_COMMIT-ce00bf81e3fc8c35d396ba4694c6d2db0eb0b158}
 DECKS_BRANCH=neural-cpr-control
 # Decks: the commit of the published results (a140f1c974f9) plus sleipner/.
 DECKS_COMMIT=${DECKS_COMMIT-4c41a055554a51e7d9a31b8087334a9bb0ce1eac}
