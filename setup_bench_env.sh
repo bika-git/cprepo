@@ -24,6 +24,10 @@
 #                        (on purpose; they are then recorded as such)
 #   ZOLTAN_INCLUDE_DIR, ZOLTAN_LIBRARY   Zoltan location (default: Ubuntu's
 #                        libtrilinos-zoltan-dev paths)
+#   BLAS_VENDOR=NAME     the BLAS and LAPACK that CMake links (its BLA_VENDOR,
+#                        e.g. Generic, OpenBLAS); an empty value keeps CMake's
+#                        own search.  Default on Linux: Generic where that is
+#                        OpenBLAS, see "BLAS and LAPACK" below
 #   LIBTORCH_PREFIX      optional, not needed by the neural CPR policies
 #
 # What this does:
@@ -35,7 +39,7 @@
 #   2. Builds the Dune modules via dunecontrol
 #   3. Builds opm-common → opm-grid → opm-simulators (flow)
 #   4. Writes build/BUILD_COMMITS.txt: the commit of every module built and of the
-#      decks, the compiler, the MPI and the checksum of the flow binary.
+#      decks, the compiler, the MPI, the BLAS and the checksum of the flow binary.
 #      bench_neural_cpr.sh prints it and warns if anything has changed since.
 #
 # After completion:
@@ -80,6 +84,60 @@ DECKS_BRANCH=neural-cpr-control
 # Decks: the commit of the published results (a140f1c974f9) plus sleipner/.
 DECKS_COMMIT=${DECKS_COMMIT-4c41a055554a51e7d9a31b8087334a9bb0ce1eac}
 SETUP_ALLOW_UNPINNED=${SETUP_ALLOW_UNPINNED:-0}
+
+# BLAS and LAPACK.  Left to its own search, CMake links the first BLAS it finds,
+# and on a machine with ATLAS installed that is ATLAS.  Flow's iteration counts
+# depend on the BLAS (the direct solvers of the AMG coarse level and of the wells
+# call it): the default run of SPE10 MOD02-01 takes 313 Newton iterations with
+# OpenBLAS and 319 with ATLAS.  The published results were computed with the
+# generic libblas/liblapack, which were OpenBLAS on that machine.  So on a Linux
+# machine where the generic libraries are OpenBLAS too, the build asks CMake for
+# them.  On every other machine it keeps CMake's own search, as before.
+# BUILD_COMMITS.txt names the BLAS that flow loads.
+#   BLAS_VENDOR=NAME   use this CMake BLA_VENDOR without testing it first
+#   BLAS_VENDOR=       keep CMake's own search
+
+# loaded_blas PROGRAM: the BLAS libraries that PROGRAM loads, "name -> file", in
+# the order the loader searches them (the first one that has a routine provides it)
+loaded_blas() {
+    local name path sep=""
+    while read -r name path; do
+        printf '%s%s -> %s' "$sep" "$name" "$(readlink -f "$path" 2>/dev/null || echo "$path")"
+        sep=", "
+    done < <(ldd "$1" 2>/dev/null | awk '$1 ~ /blas|atlas|mkl|blis/ && $3 ~ /^\// { print $1, $3 }')
+}
+
+# generic_blas_is_openblas: does CMake find a generic BLAS and LAPACK on this
+# machine, and does a program linked with them load OpenBLAS?  The test program
+# is built in build/ and only inspected, never run.
+generic_blas_is_openblas() {
+    local dir blas=""
+    mkdir -p "$CURRENT_DIRECTORY/build" 2>/dev/null || return 1
+    dir=$(mktemp -d "$CURRENT_DIRECTORY/build/blas_probe.XXXXXX" 2>/dev/null) || return 1
+    cat > "$dir/CMakeLists.txt" <<'EOF'
+cmake_minimum_required(VERSION 3.16)
+project(blas_probe C CXX)
+find_package(BLAS REQUIRED)
+find_package(LAPACK REQUIRED)
+add_executable(blas_probe blas_probe.c)
+target_link_libraries(blas_probe ${LAPACK_LIBRARIES} ${BLAS_LIBRARIES})
+EOF
+    cat > "$dir/blas_probe.c" <<'EOF'
+void dgemm_(void);
+void dgetrf_(void);
+int main(int argc, char **argv)
+{
+    (void)argv;
+    if (argc > 99) { dgemm_(); dgetrf_(); }
+    return 0;
+}
+EOF
+    if ( mkdir "$dir/build" && cd "$dir/build" && cmake -DBLA_VENDOR=Generic .. && cmake --build . ) >/dev/null 2>&1; then
+        blas=$(loaded_blas "$dir/build/blas_probe")
+    fi
+    rm -rf "$dir"
+    [[ "${blas%%,*}" == *openblas* ]]
+}
 
 DUNE_PREFIX_PATH="\
 $CURRENT_DIRECTORY/dune-common/build-cmake;\
@@ -231,8 +289,30 @@ echo "========================================"
 echo "  Step 2 — build Dune modules ($DUNE_VERSION)"
 echo "========================================"
 
+# The BLAS and LAPACK for every configure below (see "BLAS and LAPACK" above).
+# -UBLA_VENDOR drops a choice that an earlier run left in a CMake cache.
+if [[ -z "${BLAS_VENDOR+set}" ]]; then
+    BLAS_VENDOR=
+    if [[ "$(uname -s)" == "Linux" ]]; then
+        if generic_blas_is_openblas; then
+            BLAS_VENDOR=Generic
+        else
+            echo "  NOTE: the generic libblas/liblapack of this machine are not OpenBLAS, or CMake"
+            echo "        does not find them: CMake picks the BLAS by its own search, as before"
+            echo "        (to get OpenBLAS on Ubuntu: apt install libopenblas-dev)"
+        fi
+    fi
+fi
+if [[ -n "$BLAS_VENDOR" ]]; then
+    BLAS_CMAKE_ARGS=(-DBLA_VENDOR="$BLAS_VENDOR")
+    echo "  BLAS and LAPACK: CMake BLA_VENDOR=$BLAS_VENDOR"
+else
+    BLAS_CMAKE_ARGS=(-UBLA_VENDOR)
+    echo "  BLAS and LAPACK: CMake's own search"
+fi
+
 for module in common geometry grid istl; do
-    "$CURRENT_DIRECTORY/dune-common/bin/dunecontrol" --only=dune-$module cmake
+    "$CURRENT_DIRECTORY/dune-common/bin/dunecontrol" --only=dune-$module cmake "${BLAS_CMAKE_ARGS[@]}"
     "$CURRENT_DIRECTORY/dune-common/bin/dunecontrol" --only=dune-$module make -j"$NJOBS"
 done
 
@@ -253,6 +333,7 @@ cd "$CURRENT_DIRECTORY/build/opm-common"
 cmake -DUSE_MPI=1 \
       -DCMAKE_BUILD_TYPE=Release \
       -DCMAKE_PREFIX_PATH="$OPM_PREFIX_PATH" \
+      "${BLAS_CMAKE_ARGS[@]}" \
       "$CURRENT_DIRECTORY/opm-common"
 make -j"$NJOBS"
 cd "$CURRENT_DIRECTORY"
@@ -262,6 +343,7 @@ cd "$CURRENT_DIRECTORY/build/opm-grid"
 cmake -DUSE_MPI=1 \
       -DCMAKE_BUILD_TYPE=Release \
       -DCMAKE_PREFIX_PATH="$OPM_PREFIX_PATH" \
+      "${BLAS_CMAKE_ARGS[@]}" \
       -DZOLTAN_INCLUDE_DIR="$ZOLTAN_INCLUDE_DIR" \
       -DZOLTAN_LIBRARY="$ZOLTAN_LIBRARY" \
       "$CURRENT_DIRECTORY/opm-grid"
@@ -273,6 +355,7 @@ cd "$CURRENT_DIRECTORY/build/opm-simulators"
 cmake -DUSE_MPI=1 \
       -DCMAKE_BUILD_TYPE=Release \
       -DCMAKE_PREFIX_PATH="$OPM_PREFIX_PATH" \
+      "${BLAS_CMAKE_ARGS[@]}" \
       -DZOLTAN_INCLUDE_DIR="$ZOLTAN_INCLUDE_DIR" \
       -DZOLTAN_LIBRARY="$ZOLTAN_LIBRARY" \
       -DUSE_OPENCL=OFF \
@@ -283,7 +366,7 @@ cd "$CURRENT_DIRECTORY"
 # ── 4. Build record ───────────────────────────────────────────────────────────
 #
 #   build/BUILD_COMMITS.txt: the commit and state of every module and of the decks,
-#   the compiler and the MPI, and the checksum of the flow binary.
+#   the compiler, the MPI and the BLAS, and the checksum of the flow binary.
 #   bench_neural_cpr.sh prints it and warns when the binary or a checkout has
 #   changed since.
 
@@ -302,6 +385,7 @@ record_module() {   # record_module NAME DIR
 }
 file_md5() { { md5sum "$1" 2>/dev/null || md5 -q "$1" 2>/dev/null; } | cut -d' ' -f1; }
 first_line() { sed -n '/./{p;q;}'; }
+blas=$(loaded_blas build/opm-simulators/bin/flow || true)
 {
     cache=build/opm-simulators/CMakeCache.txt
     cxx=$(sed -n 's/^CMAKE_CXX_COMPILER:[A-Z]*=//p' "$cache")
@@ -312,6 +396,7 @@ first_line() { sed -n '/./{p;q;}'; }
     echo "# compiler: $("$cxx" --version 2>/dev/null | first_line || true)"
     echo "# MPI:      $("${mpi:-mpirun}" --version 2>/dev/null | first_line || true)"
     echo "# CPU:      $cpu"
+    echo "# BLAS:     ${blas:-unknown}"
     echo "# module          commit                                     ref                        state"
     record_module cprepo "$CURRENT_DIRECTORY"
     for module in dune-common dune-geometry dune-grid dune-istl opm-common opm-grid opm-simulators decks; do
@@ -319,6 +404,13 @@ first_line() { sed -n '/./{p;q;}'; }
     done
     printf "%-16s %-42s %s\n" "flow" "$(file_md5 build/opm-simulators/bin/flow)" "build/opm-simulators/bin/flow (md5)"
 } > build/BUILD_COMMITS.txt
+case "${blas%%,*}" in
+    ""|*openblas*) ;;
+    *) echo ""
+       echo "  NOTE: flow takes its BLAS from ${blas%%,*}."
+       echo "        The published results were computed with OpenBLAS; with another BLAS"
+       echo "        the iteration counts of some decks differ slightly." ;;
+esac
 
 # ── Done ──────────────────────────────────────────────────────────────────────
 
