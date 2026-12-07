@@ -5,10 +5,14 @@ run_lodo.sh calls it when a run starts and when it ends; run it by hand at any t
 
   live_tally.py            rewrite TALLY.md (and print it with --print)
 
-Wall = setup + simulation time from flow.log, as in the paper campaign (tmp/paper_decks_20261203).
-Changes are against Flow's default of the same deck in this campaign; Sleipner has no default run
-here, its changes are against the paper campaign's default runs made after the memory fix of
-2026-12-03 20:40 (same binary, command line and deck).
+Wall = setup + simulation time from flow.log, as in the paper campaign (paper_decks_20261203).
+Changes are against Flow's default of the same deck in this campaign (the mean of its default runs).
+Sleipner had no default run in the campaign of 4 Dec: there the paper campaign's default runs made after
+its memory fix of 2026-12-03 20:40 (same binary, command line and deck) are used, if they exist.
+
+Environment (set by run_lodo.sh / run_lodo_five.sh): RUNS_DIR (run folders, default runs/ here),
+NPROCS (MPI ranks of a run, default 32), JOBS_FILE / JOBS_DONE (job list and done list, default
+jobs.txt / jobs_done.txt here), TALLY (output file, default TALLY.md here), QUEUE_LOG (default queue.log).
 """
 import datetime
 import glob
@@ -18,7 +22,12 @@ import sys
 from statistics import mean
 
 W = os.path.dirname(os.path.abspath(__file__))
-R = os.path.join(W, "runs")
+R = os.environ.get("RUNS_DIR") or os.path.join(W, "runs")
+NP = int(os.environ.get("NPROCS") or 32)
+JOBS_FILE = os.environ.get("JOBS_FILE") or os.path.join(W, "jobs.txt")
+JOBS_DONE = os.environ.get("JOBS_DONE") or os.path.join(W, "jobs_done.txt")
+TALLY = os.environ.get("TALLY") or os.path.join(W, "TALLY.md")
+QUEUE_LOG = os.environ.get("QUEUE_LOG") or os.path.join(W, "queue.log")
 PW = os.path.join(os.path.dirname(W), "paper_decks_20261203")
 
 # key, name, held-out set name (rotation deck) or None (test-only deck); queue order
@@ -27,8 +36,25 @@ DECKS = [("spe9", "SPE9", "noSPE9"), ("spe10mod01", "SPE10 MOD01-01", None),
          ("smeaheia", "Smeaheia", "noSMEAHEIA"), ("spe11a", "SPE11A", "noSPE11A"),
          ("spe10mod02", "SPE10 MOD02-01", None), ("spe11b", "SPE11B", "noSPE11B"),
          ("sleipner", "Sleipner", None)]
-ARMS = [("pair_sw", "AMG + abort, abort waits for the 1st linear failure"),
-        ("pair", "AMG + abort, abort from the first step")]
+# the nine arms of bench_neural_cpr.sh (run_lodo.sh names), in the bench's order
+ARMS = [("amg", "AMG alone"), ("amg_norule", "AMG without the rule"),
+        ("abort", "abort, from the first step"), ("abort_sw", "abort, waits for the 1st linear failure"),
+        ("pair", "AMG + abort, abort from the first step"),
+        ("pair_sw", "AMG + abort, abort waits for the 1st linear failure"),
+        ("pair_norule", "AMG without the rule + abort from the first step"),
+        ("la", "linear-solve abort"), ("pair_la", "AMG + abort (from the first step) + linear-solve abort")]
+HEAD = {"amg": "AMG alone", "amg_norule": "AMG no rule", "abort": "abort alone, from start",
+        "abort_sw": "abort alone, waits", "pair": "AMG + abort, from start", "pair_sw": "AMG + abort, waits",
+        "pair_norule": "AMG no rule + abort", "la": "linear-solve abort alone",
+        "pair_la": "AMG + abort + linear-solve abort"}
+ARM_KEYS = "|".join(sorted((a for a, _ in ARMS), key=len, reverse=True))
+DECK_KEYS = "|".join(d for d, _, _ in DECKS)
+# Decks whose Flow default has linear-solver failures.  On the others, arms that only act after the
+# run's first linear-solver failure repeat Flow's default, and abort repeats pair (the AMG model never
+# acted in any pair run there): those arms are not run.
+FAIL_DECKS = ("spe11a", "spe11b", "spe10mod02", "norne_msw")
+COPY = {"amg": "= default by construction", "abort_sw": "= default by construction",
+        "pair_sw": "= default by construction", "abort": "= AMG + abort, from start (AMG never acts)"}
 
 
 def num(pattern, text, kind=float):
@@ -48,11 +74,13 @@ def read_run(d):
          "linear": num(r"Overall Linear Iterations:\s+(\d+)", t, int),
          "setup": num(r"Setup time:\s+([0-9.]+)", t), "sim": num(r"Simulation time:\s+([0-9.]+)", t)}
     r["wall"] = r["setup"] + r["sim"] if r["setup"] is not None and r["sim"] is not None else None
-    g = lf = nf = amg = amgc = 0
+    g = lf = nf = amg = amgc = ended = 0
     for f in glob.glob(os.path.join(d, "*.DBG"))[:1]:
         for line in open(f, errors="replace"):
             if "NeuralAbortPolicy: giving up" in line:
                 g += 1
+            elif "NeuralLinearAbortPolicy: linear solve ended" in line:
+                ended += 1
             elif "NeuralCprPolicy AMG decision" in line:
                 amg += 1
                 amgc += not re.search(r"damping=1\.0+ coarsenTarget=1200 ", line)
@@ -62,6 +90,7 @@ def read_run(d):
                 elif "Solver convergence failure" in line:
                     nf += 1
     r["giveups"], r["linfail"], r["newtonfail"], r["amg"], r["amgchanged"] = g, lf, nf, amg, amgc
+    r["ended"] = ended
     p = os.path.join(d, "max_flow_procs")
     r["procs"] = int(open(p).read().strip()) if os.path.exists(p) else None
     return r
@@ -73,7 +102,7 @@ def ok(r):
 
 def same(r, base):
     """The models never acted and the run took the default's iterations: wall differences are noise."""
-    return (base is not None and r["giveups"] == 0 and r["amgchanged"] == 0
+    return (base is not None and r["giveups"] == 0 and r["amgchanged"] == 0 and r["ended"] == 0
             and r["newton"] == base["newton"] and r["linear"] == base["linear"])
 
 
@@ -81,16 +110,30 @@ def chg(a, b):
     return f"{100.0 * (a - b) / b:+.1f} %".replace("-", "−")
 
 
+def own_defaults(deck):
+    """This campaign's default runs of a deck (repeats included) that ran alone."""
+    out = []
+    for n in sorted(glob.glob(os.path.join(R, f"{deck}_flow_default")) + glob.glob(os.path.join(R, f"{deck}_flow_default_r*"))):
+        r = read_run(n)
+        if ok(r) and (r["procs"] or 0) <= NP:
+            out.append(r)
+    return out
+
+
 def default_of(deck):
-    """Flow's default of a deck: this campaign's run, or for Sleipner the paper campaign's clean runs."""
-    if deck == "sleipner":
+    """Flow's default of a deck: the mean of this campaign's default runs; for Sleipner without one (the
+    campaign of 4 Dec) the paper campaign's clean runs."""
+    own = own_defaults(deck)
+    if own:
+        runs, src = own, f"this campaign, {len(own)} run{'s' if len(own) != 1 else ''}"
+    elif deck == "sleipner":
         names = sorted(glob.glob(os.path.join(PW, "runs", "sleipner_flow_default*")))
         runs = []
         for n in names:
             info = os.path.join(n, "run_info.txt")
             if os.path.exists(info) and "GB free per NUMA node" in open(info).read():
                 r = read_run(n)
-                if ok(r) and (r["procs"] or 0) <= 32:
+                if ok(r) and (r["procs"] or 0) <= NP:
                     runs.append(r)
         src = f"paper campaign, {len(runs)} run{'s' if len(runs) != 1 else ''}"
     else:
@@ -111,15 +154,15 @@ def paper_defaults(deck):
         info = os.path.join(n, "run_info.txt")
         if os.path.exists(info) and "GB free per NUMA node" in open(info).read():
             r = read_run(n)
-            if ok(r) and (r["procs"] or 0) <= 32:
+            if ok(r) and (r["procs"] or 0) <= NP:
                 out.append(r)
     return out
 
 
 def own_default_overlap(deck):
-    """Flow processes seen during this campaign's default run of a deck, if more than its own 32."""
+    """Flow processes seen during this campaign's default run of a deck, if more than its own NP."""
     r = read_run(os.path.join(R, f"{deck}_flow_default"))
-    return r["procs"] if r and (r["procs"] or 0) > 32 else None
+    return r["procs"] if r and (r["procs"] or 0) > NP else None
 
 
 def model_rows(name, held):
@@ -129,8 +172,14 @@ def model_rows(name, held):
     return [("all5", "deck in no training set: **UNSEEN**")]
 
 
+def has_failures(deck):
+    """Flow's default of the deck has linear-solver failures: from its default run, else FAIL_DECKS."""
+    base = default_of(deck)
+    return base["linfail"] > 0 if base else deck in FAIL_DECKS
+
+
 def arms_of(deck):
-    return ARMS if deck in ("spe11a", "spe11b", "spe10mod02", "norne_msw") else ARMS[1:]
+    return ARMS if has_failures(deck) else [a for a in ARMS if a[0] not in COPY]
 
 
 def seeds(deck, arm, s):
@@ -153,14 +202,22 @@ def job_of(name):
     m = re.fullmatch(r"(.+)_flow_default", name)
     if m:
         return f"{m.group(1)} default 0"
-    m = re.fullmatch(r"(.+)_(pair_sw|pair)_s(\d)_(\w+)", name)
+    m = re.fullmatch(rf"({DECK_KEYS})_lalog", name)
+    if m:
+        return f"{m.group(1)} lalog 0"
+    m = re.fullmatch(rf"({DECK_KEYS})_({ARM_KEYS})_s(\d)_(\w+)", name)
     return f"{m.group(1)} {m.group(2)} {m.group(3)} {m.group(4)}" if m else name
 
 
+def all_jobs():
+    if not os.path.exists(JOBS_FILE):
+        return []
+    return [j for j in (line.split("#")[0].strip() for line in open(JOBS_FILE)) if j]
+
+
 def next_jobs():
-    done = set(x.strip() for x in open(os.path.join(W, "jobs_done.txt")) if x.strip())
-    return [j for j in (line.split("#")[0].strip() for line in open(os.path.join(W, "jobs.txt")))
-            if j and j not in done]
+    done = set(x.strip() for x in open(JOBS_DONE) if x.strip()) if os.path.exists(JOBS_DONE) else set()
+    return [j for j in all_jobs() if j not in done]
 
 
 def main():
@@ -175,49 +232,56 @@ def main():
         m = re.search(r"start \S+ (\d\d:\d\d)", info)
         out.append(f"**Running:** `{n}`, started {m.group(1) if m else '?'}; {reached(os.path.join(R, n))} at {now:%H:%M}.")
     if not live:
-        last = open(os.path.join(W, "queue.log")).read().strip().splitlines()[-1:]
+        last = open(QUEUE_LOG).read().strip().splitlines()[-1:] if os.path.exists(QUEUE_LOG) else []
         out.append("**Running:** no Flow run at the moment of this update"
                    + (f"; last queue line: `{last[0]}`" if last else "") + ".")
-    done = 68 - len(jobs)
-    out.append(f"**Runs finished:** {done} of 68." + (" **Next:** " + ", ".join(f"`{j}`" for j in upcoming[:5])
+    total = len(all_jobs())
+    done = total - len(jobs)
+    out.append(f"**Runs finished:** {done} of {total}." + (" **Next:** " + ", ".join(f"`{j}`" for j in upcoming[:5])
                                                      + (f", and {len(upcoming) - 5} more." if len(upcoming) > 5 else ".")
                                                      if upcoming else ""))
     out += ["",
-            "Neural models: AMG model (five inputs; acts only after the run's first linear-solver failure) "
-            "+ abort model. Model sets: `all5` = trained on Norne, SPE9, SPE11A, SPE11B, Smeaheia; "
-            "`noX` = the same without deck X. Norne MSW, both SPE10 decks and Sleipner are in no training set. "
-            "Seed i = AMG pack p(i+1) + abort seed s(i).", "",
-            "Wall = setup + simulation, 32 ranks x 2 threads. Wall swings by a few per cent between identical "
+            "Neural models: AMG model (five inputs; with its rule it acts only after the run's first "
+            "linear-solver failure), abort model, linear-solve abort model (threshold 0.9; added 7 Dec, "
+            "`train_linabort.sh`). Model sets: `all5` = trained on Norne, SPE9, SPE11A, SPE11B, Smeaheia; "
+            "`noX` = the same without deck X. Norne MSW, both SPE10 decks and Sleipner are in no training set "
+            "of any of the three models. Seed i = AMG pack p(i+1) + abort seed s(i) + linear-solve abort seed s(i).",
+            "",
+            "Arms (the nine of `bench_neural_cpr.sh`): " + "; ".join(f"`{a}` = {t}" for a, t in ARMS) + ". "
+            "On decks whose Flow default has no linear-solver failure (SPE9, SPE10 MOD01-01, Norne, Smeaheia, "
+            "Sleipner) `amg`, `abort_sw` and `pair_sw` repeat Flow's default by construction and `abort` repeats "
+            "`pair`, so they are not run there.", "",
+            f"Wall = setup + simulation, {NP} ranks. Wall swings by a few per cent between identical "
             "runs (SPE11B: 4.8 s RMS); Newton and linear counts are exact. Changes are against Flow's default "
-            "of the same deck (one run each; Sleipner: the paper campaign's default runs).", ""]
+            "of the same deck (the mean of its default runs; Sleipner in the campaign of 4 Dec: the paper "
+            "campaign's default runs).", ""]
 
     # ---- overview
-    out += ["## Overview: mean wall over the finished seeds (Newton change in brackets)", "",
-            "| Deck | Models | Flow's default | AMG + abort, waits | AMG + abort, from start |",
-            "|---|---|---|---|---|"]
+    out += ["## Overview: change of the mean wall over the finished seeds (of the Newton iterations)", "",
+            "\"=\" = same iterations as the default, the models never acted (wall difference = noise). "
+            "\"n/3\" = seeds finished. Bold = the quickest of the row.", "",
+            "| Deck | Models | Flow's default | " + " | ".join(HEAD[a] for a, _ in ARMS) + " |",
+            "|---|---|---" + "|---" * len(ARMS) + "|"]
     for deck, name, held in DECKS:
         base = default_of(deck)
         for s, label in model_rows(name, held):
             cells, walls = [], []
             for arm, _ in ARMS:
-                if (arm, _) not in arms_of(deck):
-                    cells.append("= default by construction")
+                if not has_failures(deck) and arm in COPY:
+                    cells.append(COPY[arm].split(" (")[0])
                     walls.append(None)
                     continue
-                runs = [r for r in seeds(deck, arm, s) if ok(r) and (r["procs"] or 0) <= 33]
+                runs = [r for r in seeds(deck, arm, s) if ok(r) and (r["procs"] or 0) <= NP + 1]
+                part = "" if len(runs) == 3 else f", {len(runs)}/3"
                 if runs and base and all(same(r, base) for r in runs):
-                    w = mean(r["wall"] for r in runs)
-                    cells.append(f"{w:.1f} s: same iterations as the default, models never acted (noise)"
-                                 + ("" if len(runs) == 3 else f", {len(runs)} of 3 seeds"))
+                    cells.append(f"={part}")
                     walls.append(None)
                 elif runs and base:
                     w, n = mean(r["wall"] for r in runs), mean(r["newton"] for r in runs)
-                    cells.append(f"{w:.1f} s, {chg(w, base['wall'])} ({chg(n, base['newton'])})"
-                                 + ("" if len(runs) == 3 else f", {len(runs)} of 3 seeds"))
+                    cells.append(f"{chg(w, base['wall'])} ({chg(n, base['newton'])}){part}")
                     walls.append(w)
                 elif runs:
-                    w = mean(r["wall"] for r in runs)
-                    cells.append(f"{w:.1f} s ({len(runs)} of 3 seeds; no default yet)")
+                    cells.append(f"{mean(r['wall'] for r in runs):.1f} s{part}, no default yet")
                     walls.append(None)
                 else:
                     cells.append("–")
@@ -232,7 +296,7 @@ def main():
                 d = f"**{d}**" if best == base["wall"] and any(w is not None for w in walls) else d
             else:
                 d = "–"
-            out.append(f"| {name} | {s}: {label} | {d} | {cells[0]} | {cells[1]} |")
+            out.append(f"| {name} | {s}: {label} | {d} | " + " | ".join(cells) + " |")
     out.append("")
 
     # ---- per deck, per seed
@@ -242,7 +306,8 @@ def main():
             "alongside (not in the mean); \"=\" = the models never acted and the run took the default's Newton and "
             "linear iterations, so its wall differs from the default's by noise only. Failed attempts: linear / "
             "Newton, mean over seeds; give-ups = attempts the abort model ended early, mean over seeds; AMG picks "
-            "changed = AMG decisions (all seeds) where the AMG model picked other than Flow's default.", ""]
+            "changed = AMG decisions (all seeds) where the AMG model picked other than Flow's default; solves ended = "
+            "linear solves the linear-solve abort model ended, mean over seeds (they count as linear failures).", ""]
     for deck, name, held in DECKS:
         base = default_of(deck)
         rows = []
@@ -257,20 +322,20 @@ def main():
                         cells.append("–")
                     elif ok(r):
                         cells.append(f"{r['wall']:.1f} ({r['newton']:,})"
-                                     + (" overlap" if (r["procs"] or 0) > 33 else " +1" if r["procs"] == 33 else "")
+                                     + (" overlap" if (r["procs"] or 0) > NP + 1 else " +1" if r["procs"] == NP + 1 else "")
                                      + (" =" if same(r, base) else ""))
                     else:
                         cells.append("running" if r["exit"] == "running" else f"exit {r['exit']}")
-                fin = [r for r in rs if ok(r) and (r["procs"] or 0) <= 33]
+                fin = [r for r in rs if ok(r) and (r["procs"] or 0) <= NP + 1]
                 if fin:
                     w, n = mean(r["wall"] for r in fin), mean(r["newton"] for r in fin)
                     rel = f"{chg(w, base['wall'])} ({chg(n, base['newton'])})" if base else "–"
                     fails = f"{mean(r['linfail'] for r in fin):.1f} / {mean(r['newtonfail'] for r in fin):.1f}"
                     amg = f"{sum(r['amgchanged'] for r in fin)} of {sum(r['amg'] for r in fin)}"
                     rows.append(f"| {text} | {s}: {label} | {' | '.join(cells)} | {w:.1f} s | {rel} | {fails} | "
-                                f"{mean(r['giveups'] for r in fin):.1f} | {amg} |")
+                                f"{mean(r['giveups'] for r in fin):.1f} | {amg} | {mean(r['ended'] for r in fin):.1f} |")
                 else:
-                    rows.append(f"| {text} | {s}: {label} | {' | '.join(cells)} | – | – | – | – | – |")
+                    rows.append(f"| {text} | {s}: {label} | {' | '.join(cells)} | – | – | – | – | – | – |")
         if not rows and not base:
             continue
         out += [f"### {name}" + ("" if held else " (in no training set)"), ""]
@@ -283,7 +348,7 @@ def main():
             out.append("Flow's default: no run yet.")
         if own_default_overlap(deck):
             out.append(f"**This default run had other Flow processes alongside ({own_default_overlap(deck)} flow processes "
-                       "seen, ours are 32): its wall may be too high, and the changes below too favourable.**")
+                       f"seen, ours are {NP}): its wall may be too high, and the changes below too favourable.**")
         ref = paper_defaults(deck) if deck != "sleipner" else []
         if ref:
             w = mean(r["wall"] for r in ref)
@@ -291,14 +356,14 @@ def main():
                        f"and deck): {', '.join(f'{r['wall']:.1f}' for r in ref)} s, mean {w:.1f} s, Newton "
                        f"{ref[0]['newton']:,}.")
         if rows:
-            out += ["", "| Run | Models | Seed 0 | Seed 1 | Seed 2 | Mean wall | Change (Newton) | Failed lin / Newton | Give-ups | AMG picks changed |",
-                    "|---|---|---|---|---|---|---|---|---|---|"] + rows
+            out += ["", "| Run | Models | Seed 0 | Seed 1 | Seed 2 | Mean wall | Change (Newton) | Failed lin / Newton | Give-ups | AMG picks changed | Solves ended |",
+                    "|---|---|---|---|---|---|---|---|---|---|---|"] + rows
         out.append("")
 
     text = "\n".join(out)
-    tmp = os.path.join(W, "TALLY.md.new")
+    tmp = TALLY + ".new"
     open(tmp, "w").write(text)
-    os.replace(tmp, os.path.join(W, "TALLY.md"))
+    os.replace(tmp, TALLY)
     if "--print" in sys.argv:
         print(text)
 

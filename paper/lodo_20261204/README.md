@@ -64,3 +64,58 @@ All 68 runs done 2026-12-04 16:13: `TALLY.md` (wall-time tally, `live_tally.py`)
 default of SPE11B and SPE10 MOD02-01 ran with other (unidentified, not this campaign's) Flow processes
 alongside; `TALLY.md` flags them and lists the paper campaign's clean default runs as a reference where
 they exist.
+
+## Nine arms, and the five-arm rerun on another machine (added 2026-12-07)
+
+`run_lodo.sh` now runs nine arms (the arms of `bench_neural_cpr.sh`, under the campaign's names):
+
+| run_lodo.sh | bench_neural_cpr.sh | What runs |
+|---|---|---|
+| `amg` | neural-amg | neural AMG model alone, with its after-failure rule |
+| `amg_norule` | neural-amg-norule | neural AMG model alone, without the rule |
+| `abort` | neural-abort | neural abort model alone, from the first step |
+| `abort_sw` | neural-abort-waits | abort model alone, waits for the run's first linear-solver failure |
+| `pair` | neural-amg+abort | AMG + abort from the first step (run on 4 Dec) |
+| `pair_sw` | neural-amg+abort-waits | AMG + abort that waits (run on 4 Dec) |
+| `pair_norule` | neural-amg-norule+abort | AMG without the rule + abort from the first step |
+| `la` | neural-linsolve-abort | neural linear-solve abort model alone (threshold 0.9) |
+| `pair_la` | neural-amg+abort+linsolve-abort | `pair` + linear-solve abort model |
+
+Models, all committed in `neural_models/lodo/`: `amg/5in_lodo_<set>_p1..3`, `abort/cnv_lodo_<set>_s0..2`
+(`train.sh`), `linabort/lin_lodo_<set>_s0..2` (`train_linabort.sh`). The linear-solve abort models follow
+the paper campaign's recipe on the rotation decks only (Norne MSW and SPE10 MOD02-01 stay test-only), from
+the paper campaign's residual logs plus two log runs of Norne and SPE9 (`run_lodo.sh <deck> lalog 0`, both
+identical to Flow's default). Both training scripts use single-threaded BLAS: a rerun gives bit-identical
+models (`md5.txt` in each model folder). Training needs the data folders named in the scripts (`WORK=`); a
+benchmark rerun does not.
+
+### `run_lodo_five.sh`: the five-arm benchmark on any machine
+
+Arms `amg`, `abort`, `abort_sw`, `pair`, `pair_sw`, three seeds, on the nine decks (rotation decks with
+their hold-out set and `all5`, test-only decks with `all5`). Arms that would repeat another run exactly are
+left out: on a deck whose Flow default has no linear-solver failure, `amg`, `abort_sw` and `pair_sw` equal
+the default, and `abort` equals `pair` unless that `pair` run had a linear-solver failure (checked after
+each `pair` run). With the default's failures as on the paper's machine: 9 default runs + 114 model runs,
+about 5 1/2 h at 32 ranks x 2 threads, Sleipner last (about 1 h).
+
+```
+./setup_bench_env.sh                         # repository root: builds flow at the pinned dfe494fdd, decks
+cd paper/lodo_20261204
+DRY_RUN=1 ./run_lodo_five.sh                 # the plan only
+nohup ./run_lodo_five.sh > five.out 2>&1 &   # all decks; DECK_LIST="spe9 spe11a" for some
+```
+
+Settings by environment: `FLOW`, `DECKS`, `NPROCS` (32), `THREADS` (2), `MPI_ARGS` (`--bind-to none`),
+`SEEDS` (`0 1 2`), `ARMS` (any of the nine), `DEFAULT_RUNS` (1), `OUT` (default `runs_five_<host>/` here,
+git-ignored), `FLOW_LOCK` (a lock file held during each run, to share the machine with other queues). In
+`OUT`: `runs/`, `TALLY.md` (wall-time tally, rewritten after every run), `summary.txt`, `jobs.txt`,
+`jobs_done.txt`, `queue.log`. A rerun skips finished runs; a file `STOP` in `OUT` ends it before the next run.
+
+`run_lodo.sh` reads the same variables (`FLOW_LA` = binary for `la`, `pair_la`, `lalog`, default `FLOW`;
+`RUNS_DIR`). `live_tally.py` takes Flow's default of a deck from the runs in `RUNS_DIR` (mean of the
+default runs at this rank count); only Sleipner falls back to the paper campaign's default runs when there
+is none. `jobs.txt` in this folder stays the record of the 4 Dec runs.
+
+Checked 7 Dec on the paper's machine (binary `flow_linabortA_20261207` = dfe494fdd): on SPE9 (three seeds,
+both sets) and Norne MSW (seed 0) Flow's default, `pair` and `pair_sw` give the 4 Dec iteration counts, and
+`train_linabort.sh` rebuilds the 36 linear-solve abort models bit for bit.
