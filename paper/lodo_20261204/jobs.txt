@@ -1,0 +1,84 @@
+# 2026-12-04 leave-one-deck-out campaign: Flow runs, quickest decks first, Sleipner last.
+# A line = run_lodo.sh arguments "<deck> <arm> <seed> [<set>]".  Rotation decks: unseen = the fold
+# that held the deck out (no<DECK>), seen = all5.  Test-only decks: all5 (no model saw them).
+# pair_sw only where Flow's default has linear-solver failures (SPE11A, SPE11B, SPE10 MOD02-01,
+# Norne MSW); on the other decks it repeats Flow's default by construction.
+# Flow's default: one run per deck here (the paper campaign has three each of SPE11A, SPE11B,
+# Norne MSW, Smeaheia and Sleipner on the same binary; Sleipner's are used, no new one).
+# spe9
+spe9 default 0
+spe9 pair 0 noSPE9
+spe9 pair 0 all5
+spe9 pair 1 noSPE9
+spe9 pair 1 all5
+spe9 pair 2 noSPE9
+spe9 pair 2 all5
+# spe10mod01
+spe10mod01 default 0
+spe10mod01 pair 0 all5
+spe10mod01 pair 1 all5
+spe10mod01 pair 2 all5
+# norne_msw
+norne_msw default 0
+norne_msw pair_sw 0 all5
+norne_msw pair 0 all5
+norne_msw pair_sw 1 all5
+norne_msw pair 1 all5
+norne_msw pair_sw 2 all5
+norne_msw pair 2 all5
+# norne
+norne default 0
+norne pair 0 noNORNE
+norne pair 0 all5
+norne pair 1 noNORNE
+norne pair 1 all5
+norne pair 2 noNORNE
+norne pair 2 all5
+# smeaheia
+smeaheia default 0
+smeaheia pair 0 noSMEAHEIA
+smeaheia pair 0 all5
+smeaheia pair 1 noSMEAHEIA
+smeaheia pair 1 all5
+smeaheia pair 2 noSMEAHEIA
+smeaheia pair 2 all5
+# spe11a
+spe11a default 0
+spe11a pair_sw 0 noSPE11A
+spe11a pair 0 noSPE11A
+spe11a pair_sw 0 all5
+spe11a pair 0 all5
+spe11a pair_sw 1 noSPE11A
+spe11a pair 1 noSPE11A
+spe11a pair_sw 1 all5
+spe11a pair 1 all5
+spe11a pair_sw 2 noSPE11A
+spe11a pair 2 noSPE11A
+spe11a pair_sw 2 all5
+spe11a pair 2 all5
+# spe10mod02
+spe10mod02 default 0
+spe10mod02 pair_sw 0 all5
+spe10mod02 pair 0 all5
+spe10mod02 pair_sw 1 all5
+spe10mod02 pair 1 all5
+spe10mod02 pair_sw 2 all5
+spe10mod02 pair 2 all5
+# spe11b
+spe11b default 0
+spe11b pair_sw 0 noSPE11B
+spe11b pair 0 noSPE11B
+spe11b pair_sw 0 all5
+spe11b pair 0 all5
+spe11b pair_sw 1 noSPE11B
+spe11b pair 1 noSPE11B
+spe11b pair_sw 1 all5
+spe11b pair 1 all5
+spe11b pair_sw 2 noSPE11B
+spe11b pair 2 noSPE11B
+spe11b pair_sw 2 all5
+spe11b pair 2 all5
+# sleipner
+sleipner pair 0 all5
+sleipner pair 1 all5
+sleipner pair 2 all5

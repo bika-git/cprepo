@@ -1,0 +1,325 @@
+# 2026-12-04 05:00 cheaper preconditioner refresh (user: "not nldd but the cheap precond"); no new code:
+# solver file = default (must repeat the default), DILU fine smoother, quasi-IMPES weights
+smeaheia cprjson 0
+smeaheia cprdilu 0
+smeaheia cprquasi 0
+# not run (05:05): on Smeaheia the DILU smoother's setup costs 16 % more than ILU0's (14.1 vs 12.1-12.4 s)
+# sleipner cprdilu 0
+# 04:23 start-guess variant: pressure only / all variables, ratio <= 1
+smeaheia extrap_p 0
+smeaheia extrap_r1 0
+norne_msw extrap_p 0
+norne_msw extrap_r1 0
+spe11a extrap_p 0
+sleipner extrap_p 0
+# 2026-12-04 04:05 start-guess probe (user: "the probe right now"): switch off (must equal the default), then on
+smeaheia extrapoff 0
+smeaheia extrap 0
+norne_msw extrap 0
+spe11a extrap 0
+sleipner extrap 0
+# Per new quick deck, fastest first: Flow's default, then the neural models at once
+# (pair = neural AMG model with its rule + neural abort model; _sw = abort model waits
+# for the first linear-solver failure; unseen = hold-out models trained without SPE11B)
+spe11a_r1 default 0
+spe11b_r2 default 0
+spe11b_r2 pair_sw 0
+spe11b_r2 pair 0
+spe11b_r2 pair_sw 0 unseen
+spe11b_r2 pair 0 unseen
+spe11b_r3 default 0
+spe11b_r3 pair_sw 0
+spe11b_r3 pair 0
+spe11b_r3 pair_sw 0 unseen
+spe11b_r3 pair 0 unseen
+statoil_sector default 0
+statoil_sector pair_sw 0
+statoil_sector pair 0
+# seeds 1 and 2 of the same
+spe11b_r2 pair_sw 1
+spe11b_r2 pair 1
+spe11b_r2 pair_sw 1 unseen
+spe11b_r2 pair 1 unseen
+spe11b_r3 pair_sw 1
+spe11b_r3 pair 1
+spe11b_r3 pair_sw 1 unseen
+spe11b_r3 pair 1 unseen
+statoil_sector pair_sw 1
+statoil_sector pair 1
+spe11b_r2 pair_sw 2
+spe11b_r2 pair 2
+spe11b_r2 pair_sw 2 unseen
+spe11b_r2 pair 2 unseen
+spe11b_r3 pair_sw 2
+spe11b_r3 pair 2
+spe11b_r3 pair_sw 2 unseen
+spe11b_r3 pair 2 unseen
+statoil_sector pair_sw 2
+statoil_sector pair 2
+# Phase B: the abort switch over three seeds on the old decks with linear-solver failures
+norne_msw default 0
+norne_msw abort 0
+norne_msw abort_sw 0
+norne_msw pair 0
+norne_msw pair_sw 0
+norne_msw abort 1
+norne_msw abort_sw 1
+norne_msw pair 1
+norne_msw pair_sw 1
+norne_msw abort 2
+norne_msw abort_sw 2
+norne_msw pair 2
+norne_msw pair_sw 2
+# 2026-12-04 02:41: clean Smeaheia defaults (the only one is from before the memory fix)
+smeaheia default 1
+smeaheia default 2
+spe11a default 0
+spe11a abort 0
+spe11a abort_sw 0
+spe11a pair 0
+spe11a pair_sw 0
+spe11a abort 1
+spe11a abort_sw 1
+spe11a pair 1
+spe11a pair_sw 1
+spe11a abort 2
+spe11a abort_sw 2
+spe11a pair 2
+spe11a pair_sw 2
+spe11a abort 0 unseen
+spe11a abort_sw 0 unseen
+spe11a pair 0 unseen
+spe11a pair_sw 0 unseen
+spe11a abort 1 unseen
+spe11a abort_sw 1 unseen
+spe11a pair 1 unseen
+spe11a pair_sw 1 unseen
+spe11a abort 2 unseen
+spe11a abort_sw 2 unseen
+spe11a pair 2 unseen
+spe11a pair_sw 2 unseen
+spe11b default 0
+spe11b abort 0
+spe11b abort_sw 0
+spe11b pair 0
+spe11b pair_sw 0
+spe11b abort 1
+spe11b abort_sw 1
+spe11b pair 1
+spe11b pair_sw 1
+spe11b abort 2
+spe11b abort_sw 2
+spe11b pair 2
+spe11b pair_sw 2
+spe11b abort 0 unseen
+spe11b abort_sw 0 unseen
+spe11b pair 0 unseen
+spe11b pair_sw 0 unseen
+spe11b abort 1 unseen
+spe11b abort_sw 1 unseen
+spe11b pair 1 unseen
+spe11b pair_sw 1 unseen
+spe11b abort 2 unseen
+spe11b abort_sw 2 unseen
+spe11b pair 2 unseen
+spe11b pair_sw 2 unseen
+# Last: SPE11A r1 (cut copy, after the user's answer), SPE11B full_cp3, Sleipner, SPE11C
+# Added 12:50: the long decks, quickest first (Sleipner ~10 min per run, SPE11B full_cp3
+# never run, SPE11C ~1 h); per deck Flow's default, then seed 0 of the models; seeds 1
+# and 2 after all three decks.  Sleipner has no linear-solver failures at Flow's
+# default, so pair_sw does what the default does: one seed checks it.
+sleipner default 0
+sleipner pair_sw 0
+sleipner pair 0
+spe11b_fullcp3 default 0
+spe11c default 0
+# seeds 1 and 2 of the long decks
+# HELD 14:31: SPE11B full_cp3 model runs. Its default reached day 44,900 of 182,500
+# in 67 min (about 300 days a minute), so it hits the 2 h cap and a model run would
+# too. Needs the user's call (cut copy of the deck, or a longer cap).
+# spe11b_fullcp3 pair_sw 0
+# spe11b_fullcp3 pair 0
+# spe11b_fullcp3 pair_sw 0 unseen
+# spe11b_fullcp3 pair 0 unseen
+# spe11b_fullcp3 pair_sw 1
+# spe11b_fullcp3 pair 1
+# spe11b_fullcp3 pair_sw 1 unseen
+# spe11b_fullcp3 pair 1 unseen
+# spe11b_fullcp3 pair_sw 2
+# spe11b_fullcp3 pair 2
+# spe11b_fullcp3 pair_sw 2 unseen
+# spe11b_fullcp3 pair 2 unseen
+# 17:35, on the user's 'stop spe11c run and do this': static test of a plain single-stage
+# preconditioner (no CPR) on the two decks with the easiest linear systems.
+smeaheia default 0
+smeaheia ilu0 0
+smeaheia dilu 0
+sleipner ilu0 0
+# DROPPED 17:48 (plain preconditioners far slower than CPR on Smeaheia and Sleipner): sleipner dilu 0
+# then the rest of the long-deck plan, quickest first (the queue died at 17:04 during
+# spe11c pair_sw 0, which starts again from the beginning)
+sleipner pair 1
+# 2026-12-03 18:00: static check, Flow's default with --cpr-reuse-setup=3
+smeaheia reuse3 0
+sleipner reuse3 0
+# 2026-12-03 18:16: keep-the-preconditioner switch (binary flow_keep_20261203), Smeaheia first
+smeaheia keepoff 0
+smeaheia keep_step 0
+smeaheia keep_its 0
+smeaheia keep_step5 0
+# DROPPED 18:28 (keeping the preconditioner makes the linear solver fail on Smeaheia): smeaheia keep_its5 0
+# DROPPED 18:28 (keeping the preconditioner makes the linear solver fail on Smeaheia): smeaheia keep_step_r3 0
+# DROPPED 18:28 (keeping the preconditioner makes the linear solver fail on Smeaheia): sleipner keep_step 0
+# 22:05 (user: "start now 2 then 1"): damped retry after a Newton failure, quickest decks first
+smeaheia rdoff 0
+smeaheia rd_same 0
+smeaheia rd_cut 0
+norne_msw rdoff 0
+norne_msw rd_same 0
+norne_msw rd_cut 0
+spe11a rd_same 0
+spe11a rd_cut 0
+spe11b rd_cut 0
+sleipner rd_same 0
+sleipner rd_cut 0
+# 22:15 option 1: training data for an abort model that recognises Newton failures early
+norne_msw log 0
+smeaheia log 0
+sleipner log 0
+statoil_sector log 0
+sleipner pair 2
+# 2026-12-03 19:20 (user: "yes you can start them now, start with the fastest ones"): Newton damping sweep
+smeaheia nd_ds01 0
+smeaheia nd_dp015 0
+smeaheia nd_relax03 0
+smeaheia nd_sor 0
+smeaheia nd_ds04 0
+smeaheia nd_dp06 0
+smeaheia nd_ds005 0
+smeaheia nd_relax01 0
+smeaheia nd_proj 0
+norne_msw nd_ds01 0
+norne_msw nd_dp015 0
+norne_msw nd_relax03 0
+norne_msw nd_sor 0
+norne_msw nd_ds04 0
+norne_msw nd_dp06 0
+norne_msw nd_ds005 0
+norne_msw nd_relax01 0
+norne_msw nd_proj 0
+sleipner nd_ds01 0
+# 19:45: the setting that helped Norne MSW (saturation change <= 0.1), on the two linear-failure training decks
+spe11a nd_ds01 0
+spe11b nd_ds01 0
+# 19:45: Sleipner, the settings that helped Smeaheia or Norne MSW first
+sleipner nd_ds005 0
+sleipner nd_proj 0
+# 20:40: with free memory on every NUMA node (evict_cache.py): a clean Sleipner default and the 0.1 saturation limit again
+sleipner default 1
+sleipner nd_ds01 1
+sleipner nd_relax01 0
+statoil_sector nd_ds01 0
+# 21:20: reruns after the memory fix (the earlier runs are kept as *_SLOWMEM)
+sleipner default 2
+sleipner pair_sw 0
+sleipner pair 0
+sleipner pair 1
+sleipner pair 2
+statoil_sector default 1
+statoil_sector rd_same 0
+# Option 1 quick Flow check: abort model alone, six decks (abort) / ten decks, deck seen (abort10) / deck held out (abort9)
+smeaheia abort 0
+smeaheia abort10 0
+smeaheia abort9 0
+norne_msw abort10 0
+norne_msw abort9 0
+smeaheia abort 1
+smeaheia abort10 1
+smeaheia abort9 1
+norne_msw abort10 1
+norne_msw abort9 1
+smeaheia abort 2
+smeaheia abort10 2
+smeaheia abort9 2
+norne_msw abort10 2
+norne_msw abort9 2
+statoil_sector rd_cut 0
+# HELD 19:45 (neutral or worse on Smeaheia and Norne MSW): sleipner nd_dp015 0, nd_relax03 0, nd_ds04 0, nd_dp06 0
+# DROPPED 19:45 (SOR: Newton +26 % on Smeaheia, +29 % on Norne MSW): sleipner nd_sor 0
+# 18:30: the keep rule once on Sleipner, capped at 15 min (Flow's default: 12 min)
+sleipner keep_step 0
+# 2026-12-03 18:40: SPE11A on other grids, Flow's default first (check before the model runs)
+spe11a_coarse default 0
+spe11a_r1_5h default 0
+spe11a_cart5h default 0
+# 2026-12-03 17:55: quick runs before the SPE11C model runs
+# Smeaheia, three seeds (neural AMG model + neural abort model)
+smeaheia pair_sw 0
+smeaheia pair 0
+smeaheia pair_sw 1
+smeaheia pair 1
+smeaheia pair_sw 2
+smeaheia pair 2
+smeaheia keepoff 1
+# repeat runs of Flow's default: wall noise of the baseline (quickest deck first)
+norne_msw default 1
+norne_msw default 2
+spe11a default 1
+spe11a default 2
+spe11b default 1
+spe11b default 2
+spe11b_r3 default 1
+spe11b_r3 default 2
+spe11b_r2 default 1
+spe11b_r2 default 2
+# 2026-12-03 18:40: SPE11A on other grids, models and repeat defaults (quickest deck first)
+spe11a_coarse pair_sw 0
+spe11a_coarse pair 0
+spe11a_coarse pair_sw 0 unseen
+spe11a_coarse pair 0 unseen
+spe11a_coarse pair_sw 1
+spe11a_coarse pair 1
+spe11a_coarse pair_sw 1 unseen
+spe11a_coarse pair 1 unseen
+spe11a_coarse pair_sw 2
+spe11a_coarse pair 2
+spe11a_coarse pair_sw 2 unseen
+spe11a_coarse pair 2 unseen
+spe11a_coarse default 1
+spe11a_coarse default 2
+spe11a_r1_5h pair_sw 0
+spe11a_r1_5h pair 0
+spe11a_r1_5h pair_sw 0 unseen
+spe11a_r1_5h pair 0 unseen
+spe11a_r1_5h pair_sw 1
+spe11a_r1_5h pair 1
+spe11a_r1_5h pair_sw 1 unseen
+spe11a_r1_5h pair 1 unseen
+spe11a_r1_5h pair_sw 2
+spe11a_r1_5h pair 2
+spe11a_r1_5h pair_sw 2 unseen
+spe11a_r1_5h pair 2 unseen
+spe11a_r1_5h default 1
+spe11a_r1_5h default 2
+spe11a_cart5h pair_sw 0
+spe11a_cart5h pair 0
+spe11a_cart5h pair_sw 0 unseen
+spe11a_cart5h pair 0 unseen
+spe11a_cart5h pair_sw 1
+spe11a_cart5h pair 1
+spe11a_cart5h pair_sw 1 unseen
+spe11a_cart5h pair 1 unseen
+spe11a_cart5h pair_sw 2
+spe11a_cart5h pair 2
+spe11a_cart5h pair_sw 2 unseen
+spe11a_cart5h pair 2 unseen
+spe11a_cart5h default 1
+spe11a_cart5h default 2
+# 21:20: SPE11C default again after the memory fix (the 7886 s run of 14:30 ran short of free memory)
+spe11c default 1
+spe11c pair_sw 0
+spe11c pair 0
+spe11c pair_sw 1
+spe11c pair 1
+spe11c pair_sw 2
+spe11c pair 2
