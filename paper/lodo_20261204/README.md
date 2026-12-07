@@ -89,7 +89,7 @@ identical to Flow's default). Both training scripts use single-threaded BLAS: a 
 models (`md5.txt` in each model folder). Training needs the data folders named in the scripts (`WORK=`); a
 benchmark rerun does not.
 
-### `run_lodo_five.sh`: the five-arm benchmark on any machine
+### `run_lodo_five.sh` / `run_lodo_seven.sh`: the five- and seven-arm benchmarks on any machine
 
 Arms `amg`, `abort`, `abort_sw`, `pair`, `pair_sw`, three seeds, on the nine decks (rotation decks with
 their hold-out set and `all5`, test-only decks with `all5`). Arms that would repeat another run exactly are
@@ -98,16 +98,23 @@ the default, and `abort` equals `pair` unless that `pair` run had a linear-solve
 each `pair` run). With the default's failures as on the paper's machine: 9 default runs + 114 model runs,
 about 5 1/2 h at 32 ranks x 2 threads, Sleipner last (about 1 h).
 
+`run_lodo_seven.sh` adds `amg_norule` and `pair_norule` (the AMG model acting from the first step, alone
+and with the abort model; they show what the AMG model's after-failure rule is for). They act from the
+first step, so they run on every deck: 84 more runs (9 default + 198 model runs), about 3 h more. Both
+scripts use the same output folder, so a seven-arm run after a five-arm run adds only the no-rule runs.
+
 ```
 ./setup_bench_env.sh                         # repository root: builds flow at the pinned dfe494fdd, decks
 cd paper/lodo_20261204
 DRY_RUN=1 ./run_lodo_five.sh                 # the plan only
 nohup ./run_lodo_five.sh > five.out 2>&1 &   # all decks; DECK_LIST="spe9 spe11a" for some
+nohup ./run_lodo_seven.sh > seven.out 2>&1 & # seven arms (after or instead of five)
 ```
 
 Settings by environment: `FLOW`, `DECKS`, `NPROCS` (32), `THREADS` (2), `MPI_ARGS` (`--bind-to none`),
-`SEEDS` (`0 1 2`), `ARMS` (any of the nine), `DEFAULT_RUNS` (1), `OUT` (default `runs_five_<host>/` here,
-git-ignored), `FLOW_LOCK` (a lock file held during each run, to share the machine with other queues). In
+`SEEDS` (`0 1 2`), `ARMS` (any of the nine; all nine = 9 default + 282 model runs), `DEFAULT_RUNS` (1),
+`OUT` (default `runs_lodo_<host>/` here, or `runs_five_<host>/` where a run before 7 Dec 21:30 made only
+that one; git-ignored), `FLOW_LOCK` (a lock file held during each run, to share the machine with other queues). In
 `OUT`: `runs/`, `TALLY.md` (wall-time tally, rewritten after every run), `summary.txt`, `jobs.txt`,
 `jobs_done.txt`, `queue.log`. A rerun skips finished runs; a file `STOP` in `OUT` ends it before the next run.
 
@@ -118,4 +125,5 @@ is none. `jobs.txt` in this folder stays the record of the 4 Dec runs.
 
 Checked 7 Dec on the paper's machine (binary `flow_linabortA_20261207` = dfe494fdd): on SPE9 (three seeds,
 both sets) and Norne MSW (seed 0) Flow's default, `pair` and `pair_sw` give the 4 Dec iteration counts, and
-`train_linabort.sh` rebuilds the 36 linear-solve abort models bit for bit.
+`train_linabort.sh` rebuilds the 36 linear-solve abort models bit for bit; `run_lodo_seven.sh` on SPE9
+(seed 0) adds only the four no-rule runs, and the held-out ones match the campaign's runs of 7 Dec.

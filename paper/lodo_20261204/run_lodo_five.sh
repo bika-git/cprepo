@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # run_lodo_five.sh: the five-arm leave-one-deck-out benchmark, to rerun on any machine (2026-12-07).
+# run_lodo_seven.sh runs it with seven arms: these five plus amg_norule and pair_norule (below).
 #
 # Before: setup_bench_env.sh (repository root) builds build/opm-simulators/bin/flow from the pinned
 # opm-simulators commit (dfe494fdd or later; the -waits arms need its OPM_CPR_ABORT_AFTER_FAILURE) and
@@ -23,6 +24,11 @@
 # in it and abort = pair.  With the default's failures as on the machine of the paper, that is all five
 # arms on SPE11A, SPE11B, SPE10 MOD02-01 and Norne MSW and pair alone on the other five decks:
 # 9 default runs + 114 model runs, about 5 1/2 h at 32 ranks x 2 threads (Sleipner about 1 h of it).
+# The no-rule arms of run_lodo_seven.sh,
+#   amg_norule   AMG model alone, acting from the first step (no after-failure rule) (neural-amg-norule)
+#   pair_norule  that AMG model + abort from the first step                    (neural-amg-norule+abort)
+# act from the first step, so they run on every deck: 84 more model runs (198 in all), about 3 h more (Sleipner about 1 h of it).
+# Five and seven arms share the output folder: a run of one reuses the finished runs of the other.
 #
 # Usage:
 #   ./run_lodo_five.sh                                  all nine decks
@@ -34,7 +40,8 @@
 # Environment: FLOW (flow binary), DECKS (decks folder), NPROCS (MPI ranks, 32), THREADS (threads per
 # rank, 2), MPI_ARGS (extra mpirun flags, "--bind-to none"), SEEDS ("0 1 2"), ARMS (a subset of
 # "amg abort abort_sw pair pair_sw"; the other arms of run_lodo.sh also work), DEFAULT_RUNS (1),
-# OUT (output folder, default runs_five_<host> here, kept out of git), FLOW_LOCK (a lock file held
+# OUT (output folder, default runs_lodo_<host> here, or runs_five_<host> if only that one exists
+# from a run before 7 Dec 21:30; kept out of git), FLOW_LOCK (a lock file held
 # during each run, for sharing the machine with other queues).
 # Output in OUT: runs/ (one folder per run), TALLY.md (wall-time tally, rewritten after every run),
 # summary.txt (one line per run), jobs.txt / jobs_done.txt (planned and finished runs), queue.log.
@@ -46,7 +53,10 @@ D=${DECKS:-$R/decks}
 SEEDS=${SEEDS:-0 1 2}
 ARMS=${ARMS:-amg abort abort_sw pair pair_sw}
 DEFAULT_RUNS=${DEFAULT_RUNS:-1}
-OUT=${OUT:-$W/runs_five_$(hostname -s)}
+if [[ -z "${OUT:-}" ]]; then
+    OUT=$W/runs_lodo_$(hostname -s)
+    [[ ! -d "$OUT" && -d "$W/runs_five_$(hostname -s)" ]] && OUT=$W/runs_five_$(hostname -s)   # older name
+fi
 ALL_DECKS="spe9 spe10mod01 norne_msw norne smeaheia spe11a spe10mod02 spe11b sleipner"
 DECK_LIST=${DECK_LIST:-$ALL_DECKS}
 DRY_RUN=${DRY_RUN:-0}
@@ -118,7 +128,8 @@ M=$R/neural_models/lodo
 for d in $DECK_LIST; do
     for s in $(held_set "$d") all5; do
         for i in $SEEDS; do
-            for f in "$M/amg/5in_lodo_${s}_p$((i + 1)).model" "$M/abort/cnv_lodo_${s}_s$i.model"; do
+            for f in "$M/amg/5in_lodo_${s}_p$((i + 1)).model" "$M/abort/cnv_lodo_${s}_s$i.model" \
+                     $([[ " $ARMS " == *" la "* || " $ARMS " == *" pair_la "* ]] && echo "$M/linabort/lin_lodo_${s}_s$i.model"); do
                 [[ -s "$f" && -s "$f.meta" ]] || die "model missing: $f"
             done
         done
@@ -136,7 +147,7 @@ job() {   # job <deck> <arm> <seed> [set]: one run (skipped if done)
     grep -qxF "$*" "$JOBS_DONE" || echo "$*" >>"$JOBS_DONE"
 }
 
-log "five-arm leave-one-deck-out benchmark: decks '$DECK_LIST', arms '$ARMS', seeds '$SEEDS', $NPROCS ranks x $THREADS threads"
+log "$(wc -w <<<"$ARMS")-arm leave-one-deck-out benchmark: decks '$DECK_LIST', arms '$ARMS', seeds '$SEEDS', $NPROCS ranks x $THREADS threads"
 log "flow $FLOW ($(md5sum <"$FLOW" | cut -c1-32)), output $OUT"
 for d in $DECK_LIST; do
     for ((k = 0; k < DEFAULT_RUNS; k++)); do job "$d" default "$k"; done
