@@ -9,11 +9,11 @@
 #   bash setup_bench_env.sh
 #
 # Every module is pinned to an exact commit (see "configurable" below).  On a
-# rerun, a clean checkout on the expected branch that is behind its pin is
-# fast-forwarded to it; a checkout with local changes to tracked files, on
-# another branch, or ahead of / diverged from its pin stops the script with an
-# error.  A checkout that is already at its pin needs no network.  Builds are
-# incremental.
+# rerun, a clean checkout on another branch (or a detached HEAD) is first
+# switched to the expected branch, and a clean checkout behind its pin is
+# fast-forwarded to it; a checkout with local changes to tracked files, or
+# ahead of / diverged from its pin, stops the script with an error.  A checkout
+# that is already at its pin needs no network.  Builds are incremental.
 #
 # Environment overrides:
 #   NJOBS=N              parallel build jobs (default: nproc)
@@ -226,7 +226,22 @@ clone_repo() {
         problem="has local changes to tracked files"
     fi
     if [[ -z "$problem" && $is_tag == 0 && "$current" != "$ref" ]]; then
-        problem="is on '${current:-a detached HEAD}', expected branch $ref"
+        # A clean checkout on another branch (or a detached HEAD) is switched to the expected branch;
+        # the commits of the branch it leaves stay on that branch.
+        if git -C "$dir" show-ref --verify --quiet "refs/heads/$ref"; then
+            git -C "$dir" checkout --quiet "$ref" \
+                || problem="is on '${current:-a detached HEAD}' and could not switch to branch $ref"
+        else
+            if git -C "$dir" checkout --quiet -b "$ref" "$target"; then
+                git -C "$dir" branch --quiet --set-upstream-to="origin/$ref" "$ref" 2>/dev/null || true
+            else
+                problem="is on '${current:-a detached HEAD}' and could not create branch $ref"
+            fi
+        fi
+        if [[ -z "$problem" ]]; then
+            echo "  $name switched from '${current:-a detached HEAD}' to branch $ref"
+            head=$(git -C "$dir" rev-parse HEAD)
+        fi
     fi
     if [[ -z "$problem" ]]; then
         if [[ "$head" == "$(git -C "$dir" rev-parse "$target^{commit}")" ]]; then
