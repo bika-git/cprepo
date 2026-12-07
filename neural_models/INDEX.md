@@ -94,3 +94,14 @@ Everything else below is kept for reference and reproduction (three-deck, five-i
 | `abort/holdout/cnv_5deck_noSPE11B_rel2_s0.model` | neural abort model, CNV | 0 1 2 3 4 5 6 7 8 9 10 11 12 13 | cnv | Norne, SPE9, Drogon, SPE11A (release 2026.10 final) + Smeaheia (old release); SPE11B held out | train_abort_policy.py --residual cnv, 14 inputs, hidden 16, 60 epochs; seed 0 | `9f753dabe56c` |
 | `abort/holdout/cnv_5deck_noSPE11B_rel2_s1.model` | neural abort model, CNV | 0 1 2 3 4 5 6 7 8 9 10 11 12 13 | cnv | Norne, SPE9, Drogon, SPE11A (release 2026.10 final) + Smeaheia (old release); SPE11B held out | train_abort_policy.py --residual cnv, 14 inputs, hidden 16, 60 epochs; seed 1 | `cdc76c938fdb` |
 | `abort/holdout/cnv_5deck_noSPE11B_rel2_s2.model` | neural abort model, CNV | 0 1 2 3 4 5 6 7 8 9 10 11 12 13 | cnv | Norne, SPE9, Drogon, SPE11A (release 2026.10 final) + Smeaheia (old release); SPE11B held out | train_abort_policy.py --residual cnv, 14 inputs, hidden 16, 60 epochs; seed 2 | `cd5ba14979af` |
+
+## Paper campaigns (2026-12-03 to 2026-12-05)
+
+Models of the campaigns in `../paper/` (`../paper/README.md`). The runs and training scripts are there; the
+training data (sweep and log runs) are not in the repository. Each folder has an `md5.txt`.
+
+| Folder | Files | Model | Trained on | Recipe | Flow settings |
+|---|---|---|---|---|---|
+| `linabort/` | `all_s0..2`, `noSPE11A_s0..2`, `noSPE11B_s0..2` | neural abort inside the linear solve: ends a linear solve it expects to miss the relaxed tolerance at the iteration cap (13 inputs from the residual history, `.meta`) | residual logs of Flow's default on SPE11A and SPE11B; `noSPE11A` / `noSPE11B` = that deck held out | `paper/paper_decks_20261203/linabort_20261204/train_linabort.py` (README.txt there) | `OPM_CPR_LINABORT_MODEL=<file> OPM_CPR_LINABORT_THRESHOLD=0.9` (opm-simulators dfe494fdd or later) |
+| `abort/tendeck/` | `cnv_10deck_s0..2`, `cnv_9deck_no<deck>_s0..2` (norne_msw, smeaheia), `cnv_9deck_no<deck>_s0` (sleipner, statoil_sector) | neural abort model, CNV, as `abort/cnv_6deck_rel2_*` | the six-deck release list plus the logging runs of Norne MSW, Smeaheia, Sleipner and the Statoil sector; `no<deck>` = that deck left out | `train_abort_policy.py --residual cnv --hidden 16 --epochs 60 --flow-guards` (`paper/paper_decks_20261203/abort_newton/train.sh`) | `OPM_CPR_ABORT_MODEL=<file> OPM_CPR_ABORT_THRESHOLD=0.95` |
+| `lodo/amg/`, `lodo/abort/` | `5in_lodo_<set>_p1..3`, `cnv_lodo_<set>_s0..2`; sets `all5`, `noNORNE`, `noSPE9`, `noSPE11A`, `noSPE11B`, `noSMEAHEIA` | leave-one-deck-out pairs: neural AMG model, five inputs (25 1 21 24 4), and neural abort model, CNV | `all5` = Norne, SPE9, SPE11A, SPE11B, Smeaheia (release sweeps); `no<DECK>` = the four others | the main models' recipes (`../models/README.md`), `paper/lodo_20261204/train.sh` | as the main pair |

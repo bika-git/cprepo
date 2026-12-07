@@ -1,0 +1,4 @@
+# neural abort policy metadata (train_abort_policy.py)
+# inputs: iteration after_chop chop_streak dt_change prev_iters last_lin_its max_lin_its setup_age rebuilt_now log_res res_vs_start res_step res_vs_best res_frac_up
+residual cnv
+layout 0 1 2 3 4 5 6 7 8 9 10 11 12 13

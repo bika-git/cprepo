@@ -1,0 +1,3 @@
+# neural abort inside the linear solve (linabort_lib.py)
+# inputs: check/40, rho, rho-1, rho-2, rho-3, rho-4, rho min, rho max, needed slope, slope 4, mean slope, newton/20, newton trend
+layout 0 1 2 3 4 5 6 7 8 9 10 11 12
