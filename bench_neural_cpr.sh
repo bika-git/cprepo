@@ -9,9 +9,24 @@
 #                            linear-solver failure (the after-failure rule).
 #   neural-amg-norule        the same model without the rule: it acts from the first step
 #   neural-abort             neural abort model: gives up early on a time-step attempt
-#                            that is likely to be cut anyway
-#   neural-amg+abort         neural-amg and neural-abort together
+#                            that is likely to be cut anyway; it may act from the first step
+#   neural-abort-waits       neural-abort, waiting for the run's first linear-solver
+#                            failure before it gives up on any attempt
+#                            (OPM_CPR_ABORT_AFTER_FAILURE=1, opm-simulators ce00bf81e and later)
+#   neural-amg+abort         neural-amg and neural-abort together (the abort model may act
+#                            from the first step)
+#   neural-amg+abort-waits   neural-amg and neural-abort-waits together
 #   neural-amg-norule+abort  neural-amg-norule and neural-abort together
+#   neural-linsolve-abort    neural linear-solve abort: ends a linear solve that it expects
+#                            to miss the tolerance at the iteration cap, and Flow cuts the
+#                            time step as it does at the cap (OPM_CPR_LINABORT_*,
+#                            opm-simulators dfe494fdd and later).  The cap, the tolerances
+#                            and the step control are unchanged.
+#   neural-amg+abort+linsolve-abort   neural-amg+abort and neural-linsolve-abort together
+# The arms after neural-amg-norule+abort, and neural-abort-waits, are the arms abort_sw,
+# pair_sw, la and pair_la of paper/paper_decks_20261203/run_models.sh (without its
+# residual log).  The script stops before the first run if the flow binary does not
+# know their switches.
 #
 # Seen and unseen.  SEEN = the deck is in the training data of the main models
 # (models/README.md): Norne, Drogon HIST, SPE9, SPE11A, SPE11B and Smeaheia (its
@@ -19,11 +34,18 @@
 # Norne MSW, SPE10 MOD01-01, SPE10 MOD02-01 and Sleipner.  SPE11A and SPE11B are
 # run a second time with the hold-out models of models/holdout/, trained without
 # that deck, so each of them has a SEEN and an UNSEEN table, and a last table puts
-# the four side by side.  Every run of SPE10 MOD02-01 has the Flow flag
+# the four side by side.  The linear-solve abort model has its own training decks:
+# SPE11A, SPE11B, SPE10 MOD02-01, Norne MSW and Smeaheia (residual logs of Flow's
+# default, and of the AMG + abort pair on SPE11A and SPE11B; neural_models/linabort,
+# train_all.log of paper/paper_decks_20261203/linabort_20261204).  So in the two
+# linsolve-abort arms it is SEEN on those five decks and UNSEEN on SPE9, SPE10
+# MOD01-01, Drogon HIST, Norne and Sleipner, whatever the table title says (the
+# title is about the AMG and abort models).  Every run of SPE10 MOD02-01 has the Flow flag
 # --check-satfunc-consistency=false (the reason is where it is run, below).
 #
-# Models: pair PAIR of the main set (AMG pack p<PAIR> with abort seed s<PAIR-1>) and
-# the matching hold-out pairs.  "Wall" is Flow's "Simulation time" (without setup).
+# Models: pair PAIR of the main set (AMG pack p<PAIR> with abort seed s<PAIR-1>), the
+# linear-solve abort model of seed s<PAIR-1> (neural_models/linabort/all_s<PAIR-1>)
+# and the matching hold-outs.  "Wall" is Flow's "Simulation time" (without setup).
 # Each arm is run once, so a wall difference of a few percent can be noise: read the
 # Newton and linear counts beside it, and run all three pairs.  On Sleipner two runs
 # doing identical work have taken 849 s and 1014 s.
@@ -33,7 +55,8 @@
 # the published results): SPE9 4 s, SPE10 MOD01-01 17 s, Drogon HIST 18 s, Norne
 # MSW 60 s, Norne 66 s, Smeaheia 72 s, SPE11A 188 s, SPE11B 189 s, SPE10 MOD02-01
 # 194 s, Sleipner 876 s.  Decks this close can swap places on another machine.  A
-# full run takes about 3 1/4 hours, half of it on Sleipner; DECKS runs a part.
+# full run (all nine arms) takes about 5 1/2 hours, almost half of it on Sleipner;
+# DECKS and ARMS run a part.
 #
 # ── Usage ────────────────────────────────────────────────────────────────────
 #
@@ -43,6 +66,10 @@
 #                                                      # only the SPE11 seen and unseen tests
 #   for p in 1 2 3; do PAIR=$p NPROCS=32 FLOW_THREADS=2 ./bench_neural_cpr.sh; done
 #                                                      # all three model pairs
+#   ./bench_neural_cpr_9arms.sh, ./bench_neural_cpr_7arms.sh   the same with all nine arms,
+#                                                      # or the seven without the two linear-solve
+#                                                      # abort arms; each writes to its own folder
+#                                                      # (tmp/bench_neural_cpr_9arms, _7arms)
 #
 #   Options (environment variables):
 #   NPROCS, FLOW_THREADS   MPI ranks per run (default 1 = serial) and threads per rank
@@ -54,14 +81,21 @@
 #   DECKS="..."            decks to run, of: spe9 spe10mod01 drogon_hist norne_msw
 #                          norne smeaheia spe11a spe11b spe10mod02 sleipner (default:
 #                          all; DECKS=none: none); they always run in this order
-#   ARMS="..."             arms to run (default: all five; ARMS=none: only Flow's default)
+#   ARMS="..."             arms to run (default: all nine; ARMS=none: only Flow's default)
 #   UNSEEN_TESTS=0         skip the hold-out runs on SPE11A and SPE11B
 #   EXTRA_DECKS="a.DATA b.DATA"   further decks, run like the others (paths absolute
 #                          or relative to this folder)
 #   AMG_MIN_GAIN=0.05, ABORT_THRESHOLD=0.95
+#   LINABORT_THRESHOLD=0.9 the linear-solve abort's threshold, as in the paper campaign
+#                          (Flow's own default is 0.99)
 #   AMG_MODEL, ABORT_MODEL the main models (default: pair PAIR of models/amg, models/abort)
+#   LINABORT_MODEL         the linear-solve abort model (default: seed PAIR-1,
+#                          neural_models/linabort/all_s<PAIR-1>.model)
 #   SPE11A_UNSEEN_AMG_MODEL, SPE11A_UNSEEN_ABORT_MODEL, SPE11B_UNSEEN_AMG_MODEL,
 #   SPE11B_UNSEEN_ABORT_MODEL   the hold-out models (default: pair PAIR of models/holdout)
+#   SPE11A_UNSEEN_LINABORT_MODEL, SPE11B_UNSEEN_LINABORT_MODEL   the linear-solve abort
+#                          hold-outs (default: neural_models/linabort/noSPE11A_s<PAIR-1>,
+#                          noSPE11B_s<PAIR-1>)
 #   OUTDIR, DECKS_DIR, FLOW   output folder (tmp/bench_neural_cpr), decks folder (decks)
 #                          and flow binary (build/opm-simulators/bin/flow)
 #
@@ -105,16 +139,54 @@ SPE11B_NPROCS=${SPE11B_NPROCS:-$SPE11_NPROCS}
 
 # ── what to run ──────────────────────────────────────────────────────────────
 
-ALL_ARMS="neural-amg neural-amg-norule neural-abort neural-amg+abort neural-amg-norule+abort"
+ALL_ARMS="neural-amg neural-amg-norule neural-abort neural-abort-waits neural-amg+abort"
+ALL_ARMS+=" neural-amg+abort-waits neural-amg-norule+abort neural-linsolve-abort"
+ALL_ARMS+=" neural-amg+abort+linsolve-abort"
 ARMS=${ARMS-${NEW_POLICY_ARMS-$ALL_ARMS}}     # NEW_POLICY_ARMS, NEW_POLICIES=0: the earlier names
 if [[ "$ARMS" == none || "${NEW_POLICIES:-1}" == 0 ]]; then ARMS=; fi
-need_amg=0; need_abort=0
+# An arm named twice runs once.
+uniq_arms=
+for arm in $ARMS; do
+    if [[ " $uniq_arms " != *" $arm "* ]]; then uniq_arms+="${uniq_arms:+ }$arm"; fi
+done
+ARMS=$uniq_arms
+# What an arm runs, from its name: the neural AMG model, the abort model, the
+# linear-solve abort model.  An arm ending in -waits sets OPM_CPR_ABORT_AFTER_FAILURE=1.
+uses_amg()      { [[ "$1" == neural-amg* ]]; }
+uses_abort()    { [[ "$1" == neural-abort* || "$1" == *+abort* ]]; }
+uses_linabort() { [[ "$1" == *linsolve-abort ]]; }
+need_amg=0; need_abort=0; need_linabort=0
 for arm in $ARMS; do
     if [[ " $ALL_ARMS " != *" $arm "* ]]; then
         echo "ERROR: unknown arm in ARMS: $arm (known: $ALL_ARMS)" >&2; exit 1
     fi
-    if [[ "$arm" == neural-amg* ]]; then need_amg=1; fi
-    if [[ "$arm" == *abort ]]; then need_abort=1; fi
+    if uses_amg "$arm"; then need_amg=1; fi
+    if uses_abort "$arm"; then need_abort=1; fi
+    if uses_linabort "$arm"; then need_linabort=1; fi
+done
+
+# The -waits and linsolve-abort arms need switches that older builds do not have;
+# such a build ignores them and would run another arm under their name.
+binary_knows() {   # binary_knows <name>: the flow binary, or an OPM library it links, holds <name>
+    local f
+    for f in "$FLOW" $( { ldd "$FLOW" 2>/dev/null || otool -L "$FLOW" 2>/dev/null; } \
+                        | grep -oE '/[^ ]*libopm[^ ]*' || true); do
+        if LC_ALL=C grep -qaF "$1" "$f" 2>/dev/null; then return 0; fi
+    done
+    return 1
+}
+for arm in $ARMS; do
+    case "$arm" in
+        *-waits)               switch=OPM_CPR_ABORT_AFTER_FAILURE since=ce00bf81e ;;
+        *linsolve-abort)       switch=OPM_CPR_LINABORT_MODEL      since=dfe494fdd ;;
+        *) continue ;;
+    esac
+    if ! binary_knows "$switch"; then
+        echo "ERROR: arm $arm needs $switch, which this flow binary does not know (built from" >&2
+        echo "       opm-simulators before $since?): rerun setup_bench_env.sh, set FLOW, or leave" >&2
+        echo "       the arm out of ARMS" >&2
+        exit 1
+    fi
 done
 
 # Quickest first (see the top of this file).
@@ -169,11 +241,16 @@ SPE11A_UNSEEN_AMG_MODEL=${SPE11A_UNSEEN_AMG_MODEL:-$SCRIPT_DIR/models/holdout/am
 SPE11A_UNSEEN_ABORT_MODEL=${SPE11A_UNSEEN_ABORT_MODEL:-$SCRIPT_DIR/models/holdout/abort/cnv_5deck_noSPE11A_rel2_s$SEED.model}
 SPE11B_UNSEEN_AMG_MODEL=${SPE11B_UNSEEN_AMG_MODEL:-$SCRIPT_DIR/models/holdout/amg/5in_5deck_noSPE11B_rel2_p$PAIR.model}
 SPE11B_UNSEEN_ABORT_MODEL=${SPE11B_UNSEEN_ABORT_MODEL:-$SCRIPT_DIR/models/holdout/abort/cnv_5deck_noSPE11B_rel2_s$SEED.model}
+LINABORT_MODEL=${LINABORT_MODEL:-$SCRIPT_DIR/neural_models/linabort/all_s$SEED.model}
+SPE11A_UNSEEN_LINABORT_MODEL=${SPE11A_UNSEEN_LINABORT_MODEL:-$SCRIPT_DIR/neural_models/linabort/noSPE11A_s$SEED.model}
+SPE11B_UNSEEN_LINABORT_MODEL=${SPE11B_UNSEEN_LINABORT_MODEL:-$SCRIPT_DIR/neural_models/linabort/noSPE11B_s$SEED.model}
 AMG_MIN_GAIN=${AMG_MIN_GAIN:-0.05}
 ABORT_THRESHOLD=${ABORT_THRESHOLD:-0.95}
+LINABORT_THRESHOLD=${LINABORT_THRESHOLD:-0.9}
 
-check_model() {   # check_model <amg|abort> <variable name> <path>
-    if [[ "$1" == amg && $need_amg == 0 ]] || [[ "$1" == abort && $need_abort == 0 ]]; then return 0; fi
+check_model() {   # check_model <amg|abort|linabort> <variable name> <path>
+    if [[ "$1" == amg && $need_amg == 0 ]] || [[ "$1" == abort && $need_abort == 0 ]] \
+       || [[ "$1" == linabort && $need_linabort == 0 ]]; then return 0; fi
     if [[ ! -f "$3" ]]; then
         echo "ERROR: $2 not found: $3" >&2; exit 1
     fi
@@ -181,15 +258,18 @@ check_model() {   # check_model <amg|abort> <variable name> <path>
         echo "WARNING: $2 has no .meta file beside it; Flow then assumes its default input layout" >&2
     fi
 }
-check_model amg   AMG_MODEL   "$AMG_MODEL"
-check_model abort ABORT_MODEL "$ABORT_MODEL"
+check_model amg      AMG_MODEL      "$AMG_MODEL"
+check_model abort    ABORT_MODEL    "$ABORT_MODEL"
+check_model linabort LINABORT_MODEL "$LINABORT_MODEL"
 if (( UNSEEN_TESTS == 1 )) && want spe11a; then
-    check_model amg   SPE11A_UNSEEN_AMG_MODEL   "$SPE11A_UNSEEN_AMG_MODEL"
-    check_model abort SPE11A_UNSEEN_ABORT_MODEL "$SPE11A_UNSEEN_ABORT_MODEL"
+    check_model amg      SPE11A_UNSEEN_AMG_MODEL      "$SPE11A_UNSEEN_AMG_MODEL"
+    check_model abort    SPE11A_UNSEEN_ABORT_MODEL    "$SPE11A_UNSEEN_ABORT_MODEL"
+    check_model linabort SPE11A_UNSEEN_LINABORT_MODEL "$SPE11A_UNSEEN_LINABORT_MODEL"
 fi
 if (( UNSEEN_TESTS == 1 )) && want spe11b; then
-    check_model amg   SPE11B_UNSEEN_AMG_MODEL   "$SPE11B_UNSEEN_AMG_MODEL"
-    check_model abort SPE11B_UNSEEN_ABORT_MODEL "$SPE11B_UNSEEN_ABORT_MODEL"
+    check_model amg      SPE11B_UNSEEN_AMG_MODEL      "$SPE11B_UNSEEN_AMG_MODEL"
+    check_model abort    SPE11B_UNSEEN_ABORT_MODEL    "$SPE11B_UNSEEN_ABORT_MODEL"
+    check_model linabort SPE11B_UNSEEN_LINABORT_MODEL "$SPE11B_UNSEEN_LINABORT_MODEL"
 fi
 
 mkdir -p "$OUTDIR"
@@ -232,7 +312,7 @@ run_deck() {
     local tag=$1 deck=$2 dir=$3 status=0 n=- l=- w=-
     mkdir -p "$dir"
     rm -f "$dir/exit_code"
-    printf "  → %-24s" "$tag"
+    printf "  → %-32s" "$tag"
     "${FLOW_CMD[@]}" ${DECK_ARGS[@]+"${DECK_ARGS[@]}"} --output-dir="$dir" "$deck" >"$dir/flow.log" 2>&1 || status=$?
     echo "$status" >"$dir/exit_code"
     read -r n l w < <(extract "$dir") || true
@@ -253,21 +333,25 @@ run_default() {   # run_default <deck> <run dir>
 
 arm_dir() { local a=${1//-/_}; echo "${a//+/_}"; }   # neural-amg+abort -> neural_amg_abort
 
-# run_arms <out prefix> <deck> <AMG model> <abort model>: every arm of ARMS, each
-# in a subshell so that its settings do not reach the next run
+# run_arms <out prefix> <deck> <AMG model> <abort model> <linear-solve abort model>:
+# every arm of ARMS, each in a subshell so that its settings do not reach the next run
 run_arms() {
-    local prefix=$1 deck=$2 amg=$3 abort=$4 arm
+    local prefix=$1 deck=$2 amg=$3 abort=$4 linabort=$5 arm
     for arm in $ARMS; do
         (
-            if [[ "$arm" == neural-amg* ]]; then
+            if uses_amg "$arm"; then
                 export OPM_NEURAL_CPR_WEIGHTS="$amg" OPM_NEURAL_CPR_ACTIONS=amg
                 export OPM_NEURAL_CPR_MIN_GAIN="$AMG_MIN_GAIN"
                 if [[ "$arm" != *norule* ]]; then export OPM_NEURAL_CPR_AMG_AFTER_FAILURE=1; fi
             else
                 export OPM_NEURAL_CPR_DISABLE=1
             fi
-            if [[ "$arm" == *abort ]]; then
+            if uses_abort "$arm"; then
                 export OPM_CPR_ABORT_MODEL="$abort" OPM_CPR_ABORT_THRESHOLD="$ABORT_THRESHOLD"
+                if [[ "$arm" == *-waits ]]; then export OPM_CPR_ABORT_AFTER_FAILURE=1; fi
+            fi
+            if uses_linabort "$arm"; then
+                export OPM_CPR_LINABORT_MODEL="$linabort" OPM_CPR_LINABORT_THRESHOLD="$LINABORT_THRESHOLD"
             fi
             run_deck "$arm" "$deck" "$OUTDIR/${prefix}_$(arm_dir "$arm")"
         )
@@ -288,21 +372,21 @@ print_table() {
     local title=$1; shift
     local ref_w first=1
     local btag b10 b12
-    btag=$(printf '─%.0s' {1..25}); b10=$(printf '─%.0s' {1..10}); b12=$(printf '─%.0s' {1..12})
+    btag=$(printf '─%.0s' {1..33}); b10=$(printf '─%.0s' {1..10}); b12=$(printf '─%.0s' {1..12})
     echo ""
     echo "┌${btag}─${b10}─${b10}─${b10}─${b12}┐"
-    printf "│  %-69s│\n" "$title"
+    printf "│  %-77s│\n" "$title"
     echo "├${btag}┬${b10}┬${b10}┬${b10}┬${b12}┤"
     # "Δ" and "—" take two and three bytes; printf pads by bytes.
-    printf "│ %-23s │ %8s │ %8s │ %8s │ %11s │\n" "Run" "Newton" "Linear" "Wall (s)" "Δ wall"
+    printf "│ %-31s │ %8s │ %8s │ %8s │ %11s │\n" "Run" "Newton" "Linear" "Wall (s)" "Δ wall"
     echo "├${btag}┼${b10}┼${b10}┼${b10}┼${b12}┤"
     while [[ $# -ge 4 ]]; do
         local tag=$1 rn=$2 rl=$3 rw=$4; shift 4
         if [[ $first -eq 1 ]]; then
             ref_w=$rw; first=0
-            printf "│ %-23s │ %8s │ %8s │ %8s │ %12s │\n" "$tag" "$rn" "$rl" "$rw" "—"
+            printf "│ %-31s │ %8s │ %8s │ %8s │ %12s │\n" "$tag" "$rn" "$rl" "$rw" "—"
         else
-            printf "│ %-23s │ %8s │ %8s │ %8s │ %10s │\n" "$tag" "$rn" "$rl" "$rw" "$(pct_delta "$ref_w" "$rw")"
+            printf "│ %-31s │ %8s │ %8s │ %8s │ %10s │\n" "$tag" "$rn" "$rl" "$rw" "$(pct_delta "$ref_w" "$rw")"
         fi
     done
     echo "└${btag}┴${b10}┴${b10}┴${b10}┴${b12}┘"
@@ -322,16 +406,24 @@ policy_check() {
             note="no $stem.DBG"
         else
             note=
-            if [[ "$arm" == neural-amg* ]]; then
+            if uses_amg "$arm"; then
                 note=$(awk '/NeuralCprPolicy AMG decision/ {
                                 n++; if ($0 !~ /damping=1\.0+ coarsenTarget=1200 /) moved++ }
                             END { printf "AMG changed at %d of %d setups", moved, n }' "$dir/$stem.DBG")
             fi
-            if [[ "$arm" == *abort ]]; then
+            if uses_abort "$arm"; then
                 note+="${note:+; }gave up $(grep -c "NeuralAbortPolicy: giving up" "$dir/$stem.DBG" || true) time-step attempts"
             fi
+            if uses_linabort "$arm"; then
+                # A model that fails to load leaves Flow's default running.
+                if grep -q "NeuralLinearAbortPolicy: loaded model" "$dir/$stem.DBG"; then
+                    note+="${note:+; }ended $(grep -c "NeuralLinearAbortPolicy: linear solve ended" "$dir/$stem.DBG" || true) linear solves"
+                else
+                    note+="${note:+; }model NOT loaded (see $stem.DBG): this run is Flow's default"
+                fi
+            fi
         fi
-        printf "    %-24s %s\n" "$arm" "$note"
+        printf "    %-32s %s\n" "$arm" "$note"
     done
 }
 
@@ -370,20 +462,20 @@ bench_deck() {
     if (( ${#DECK_ARGS[@]} > 0 )); then echo "  Flow flags for this deck: ${DECK_ARGS[*]}"; fi
     if (( FLOW_NP != NPROCS )); then title+=" [$(ranks_label "$FLOW_NP")]"; fi
     run_default "$deck" "$OUTDIR/${name}_flow_default"
-    run_arms "$name" "$deck" "$AMG_MODEL" "$ABORT_MODEL"
+    run_arms "$name" "$deck" "$AMG_MODEL" "$ABORT_MODEL" "$LINABORT_MODEL"
     DECK_ARGS=()
     table "$name" "$deck" "$title" "$name"
 }
 
-# unseen_deck <deck name> <deck> "title" <AMG model> <abort model>: the arms with
-# hold-out models, against the Flow default run of bench_deck
+# unseen_deck <deck name> <deck> "title" <AMG model> <abort model> <linear-solve abort
+# model>: the arms with hold-out models, against the Flow default run of bench_deck
 unseen_deck() {
     local name=$1 deck=$2 title=$3
     if (( UNSEEN_TESTS != 1 )) || [[ -z "$ARMS" || ! -f "$deck" ]]; then return 0; fi
     echo ""
     echo "── $title [$(ranks_label "$FLOW_NP")] ──"
     if (( FLOW_NP != NPROCS )); then title+=" [$(ranks_label "$FLOW_NP")]"; fi
-    run_arms "${name}_unseen" "$deck" "$4" "$5"
+    run_arms "${name}_unseen" "$deck" "$4" "$5" "$6"
     table "$name" "$deck" "$title" "${name}_unseen"
 }
 
@@ -453,17 +545,28 @@ if (( need_amg == 1 )); then
     echo "  AMG model   : $(rel "$AMG_MODEL") (min gain $AMG_MIN_GAIN; after-failure rule on, off in the -norule arms)"
 fi
 if (( need_abort == 1 )); then
-    echo "  Abort model : $(rel "$ABORT_MODEL") (threshold $ABORT_THRESHOLD)"
+    waits=
+    if [[ " $ARMS " == *"-waits "* ]]; then waits="; waits for the first linear-solver failure in the -waits arms"; fi
+    echo "  Abort model : $(rel "$ABORT_MODEL") (threshold $ABORT_THRESHOLD$waits)"
 fi
-holdout_line() {   # holdout_line <deck> <AMG model> <abort model>: the hold-out models in use
+if (( need_linabort == 1 )); then
+    echo "  Solve abort : $(rel "$LINABORT_MODEL") (linear-solve abort, threshold $LINABORT_THRESHOLD;"
+    echo "                seen on SPE11A, SPE11B, SPE10 MOD02-01, Norne MSW and Smeaheia, unseen on the others)"
+fi
+holdout_line() {   # holdout_line <deck> <AMG model> <abort model> <linear-solve abort model>
     local models=
     if (( need_amg == 1 )); then models=$(rel "$2"); fi
     if (( need_abort == 1 )); then models+="${models:+, }$(rel "$3")"; fi
+    if (( need_linabort == 1 )); then models+="${models:+, }$(rel "$4")"; fi
     echo "  $1 unseen: $models"
 }
 if (( UNSEEN_TESTS == 1 )) && [[ -n "$ARMS" ]]; then
-    if want spe11a; then holdout_line SPE11A "$SPE11A_UNSEEN_AMG_MODEL" "$SPE11A_UNSEEN_ABORT_MODEL"; fi
-    if want spe11b; then holdout_line SPE11B "$SPE11B_UNSEEN_AMG_MODEL" "$SPE11B_UNSEEN_ABORT_MODEL"; fi
+    if want spe11a; then
+        holdout_line SPE11A "$SPE11A_UNSEEN_AMG_MODEL" "$SPE11A_UNSEEN_ABORT_MODEL" "$SPE11A_UNSEEN_LINABORT_MODEL"
+    fi
+    if want spe11b; then
+        holdout_line SPE11B "$SPE11B_UNSEEN_AMG_MODEL" "$SPE11B_UNSEEN_ABORT_MODEL" "$SPE11B_UNSEEN_LINABORT_MODEL"
+    fi
 fi
 if (( NPROCS > 1 )); then
     echo "  MPI         : $NPROCS ranks${FLOW_THREADS:+ x $FLOW_THREADS threads}${MPI_ARGS:+ (mpirun $MPI_ARGS)}"
@@ -503,12 +606,12 @@ run_named() {
             set_flow_cmd "$SPE11_NPROCS"
             bench_deck  spe11a "$(deck_file spe11a)" "SPE11A: SEEN (main models, trained with SPE11A)"
             unseen_deck spe11a "$(deck_file spe11a)" "SPE11A: UNSEEN (hold-out models, trained without SPE11A)" \
-                        "$SPE11A_UNSEEN_AMG_MODEL" "$SPE11A_UNSEEN_ABORT_MODEL" ;;
+                        "$SPE11A_UNSEEN_AMG_MODEL" "$SPE11A_UNSEEN_ABORT_MODEL" "$SPE11A_UNSEEN_LINABORT_MODEL" ;;
         spe11b)
             set_flow_cmd "$SPE11B_NPROCS"
             bench_deck  spe11b "$(deck_file spe11b)" "SPE11B: SEEN (main models, trained with SPE11B)"
             unseen_deck spe11b "$(deck_file spe11b)" "SPE11B: UNSEEN (hold-out models, trained without SPE11B)" \
-                        "$SPE11B_UNSEEN_AMG_MODEL" "$SPE11B_UNSEEN_ABORT_MODEL" ;;
+                        "$SPE11B_UNSEEN_AMG_MODEL" "$SPE11B_UNSEEN_ABORT_MODEL" "$SPE11B_UNSEEN_LINABORT_MODEL" ;;
         spe10mod02)
             # Flow's start-up check of the saturation functions stops this deck over
             # round-off in its tables (SOGCR = -5.6e-17, required >= 0).  With the check
@@ -559,13 +662,13 @@ if has_unseen spe11a || has_unseen spe11b; then
     echo ""
     echo "  SPE11, seen against unseen: change of the wall time (of the Newton iterations)"
     echo "  against Flow's default on the same deck"
-    line=$(printf "    %-24s" "Run")
+    line=$(printf "    %-32s" "Run")
     for d in spe11a spe11b; do
         if has_unseen "$d"; then line+=$(printf " %18s %18s" "${d^^} SEEN" "${d^^} UNSEEN"); fi
     done
     echo "$line"
     for arm in $ARMS; do
-        line=$(printf "    %-24s" "$arm")
+        line=$(printf "    %-32s" "$arm")
         for d in spe11a spe11b; do
             if has_unseen "$d"; then
                 line+=$(printf " %18s %18s" "$(cell "$d" "${d}_$(arm_dir "$arm")")" \
