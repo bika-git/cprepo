@@ -21,19 +21,29 @@
 # Abort-model test DBGs (printed evaluation only, not used in training): the main models' list, plus
 # for a fold the held-out deck's three Flow's-default-setting sweep runs.
 # Single-threaded BLAS (deterministic).  No Flow run.
+# Training data: training_data/lodo_training_data_20261204.tar.zst (README "Training data"); unpacked, it is
+# WORK.  WORK = the folder that holds 5release/, 4masterremove/ and 2remove/ as on the machine of the paper.
+# Environment: WORK (required), NC (folder of the training programs, default opm-simulators/doc/neural_cpr
+# of this repository, i.e. dfe494fdd after setup_bench_env.sh), OUT (lists/, models/, logs/; default this
+# folder).
 set -u
-W=${WORK:?set WORK to the folder that holds the training data listed above (not in the repository)}
+W=${WORK:?set WORK to the folder that holds the training data listed above (training_data/ in the repository)}
 C=$W/5release/cprepo
 L=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+REPO=$(cd "$L/../.." && pwd)
+OUT=${OUT:-$L}
 S=$C/tmp/sweeps_spe11_rel_20261130
 R=$C/tmp/sweeps_rel_spe9_norne_drogon_20261201
 P=$C/tmp/retrain_rel2_20261201
 M=$W/4masterremove/cprepo
 T=$M/tmp/sweeps_conv_20261126
-NC=$C/opm-simulators/doc/neural_cpr
+NC=${NC:-$REPO/opm-simulators/doc/neural_cpr}
+[ -f $NC/train_cpr_amg_policy.py ] && [ -f $NC/train_abort_policy.py ] || { echo "no training programs in $NC (set NC)" >&2; exit 1; }
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
 log() { echo "$(date '+%F %T') $*"; }
-cd $L || exit 1
+# the lists of the 1 Dec retrain hold paths under the machine's workspace or relative to WORK: make them WORK paths
+wpath() { sed -E "s|^/home/AD.NORCERESEARCH.NO/bika/workstation/||; s|^([^/])|$W/\1|"; }
+mkdir -p $OUT && cd $OUT || exit 1
 mkdir -p lists models/amg models/abort logs
 DECKS="NORNE SPE9 SPE11A SPE11B SMEAHEIA"
 SETS="all5 noNORNE noSPE9 noSPE11A noSPE11B noSMEAHEIA"
@@ -50,7 +60,7 @@ sweep_dirs() {
     SPE9)     echo $R/sweep_amg_spe9_rel_{a,b,c} ;;
     SPE11A)   echo $S/sweep_amg_spe11a_rel_{a,b,c} ;;
     SPE11B)   echo $S/sweep_amg_spe11b_rel_{a,b,c} ;;
-    SMEAHEIA) echo $L/sweep_amg_gassnova_simulation_model_ff_smeaheia_21_rel_{a,b,c} ;;
+    SMEAHEIA) echo $C/tmp/lodo_20261204/sweep_amg_gassnova_simulation_model_ff_smeaheia_21_rel_{a,b,c} ;;
   esac
 }
 stem() {
@@ -83,9 +93,9 @@ for d in $DECKS; do
   done
 done
 # the 24 Flow-default label runs of Norne and SPE9 (old release), taken from the main models' list
-grep -E '/sweep_default_20261112/NORNE_ATW2013/' $P/dbgs_train6rel2.txt >> lists/dbg_NORNE.txt
-grep -E '/sweep_default_20261112/SPE9/' $P/dbgs_train6rel2.txt >> lists/dbg_SPE9.txt
-cp $P/dbgs_test.txt lists/test_base.txt
+grep -E '/sweep_default_20261112/NORNE_ATW2013/' $P/dbgs_train6rel2.txt | wpath >> lists/dbg_NORNE.txt
+grep -E '/sweep_default_20261112/SPE9/' $P/dbgs_train6rel2.txt | wpath >> lists/dbg_SPE9.txt
+wpath < $P/dbgs_test.txt > lists/test_base.txt
 for d in $DECKS; do log "deck $d: $(wc -l < lists/csv_$d.txt) CSVs, $(wc -l < lists/dbg_$d.txt) abort DBGs"; done
 [ $(wc -l < lists/dbg_NORNE.txt) -eq 51 ] && [ $(wc -l < lists/dbg_SPE9.txt) -eq 51 ] || { log "STOP: Norne/SPE9 label runs not found"; exit 1; }
 for s in $SETS; do
@@ -106,19 +116,19 @@ for s in $SETS; do
   i=0
   for seeds in "42 100 200" "300 400 500" "600 700 800"; do
     i=$((i+1))
-    python3 train_cpr_amg_policy.py --csvs $(cat $L/lists/csvs_$s.txt) --features 25,1,21,24,4 --relative \
-      --newton-cost --standardise --seeds $seeds --sample-every 0 --out $L/models/amg/5in_lodo_${s}_p$i.model \
-      > $L/logs/5in_lodo_${s}_p$i.log 2>&1 &
+    python3 train_cpr_amg_policy.py --csvs $(cat $OUT/lists/csvs_$s.txt) --features 25,1,21,24,4 --relative \
+      --newton-cost --standardise --seeds $seeds --sample-every 0 --out $OUT/models/amg/5in_lodo_${s}_p$i.model \
+      > $OUT/logs/5in_lodo_${s}_p$i.log 2>&1 &
   done
   for k in 0 1 2; do
-    python3 train_abort_policy.py --train $(cat $L/lists/dbgs_$s.txt) --test $(cat $L/lists/test_$s.txt) \
+    python3 train_abort_policy.py --train $(cat $OUT/lists/dbgs_$s.txt) --test $(cat $OUT/lists/test_$s.txt) \
       --flow-guards --csv-dir $M/tmp/abort_cnv_20261127/csv_conv --csv-dir $T --hidden 16 --epochs 60 \
-      --seed $k --residual cnv --out $L/models/abort/cnv_lodo_${s}_s$k.model > $L/logs/cnv_lodo_${s}_s$k.log 2>&1 &
+      --seed $k --residual cnv --out $OUT/models/abort/cnv_lodo_${s}_s$k.model > $OUT/logs/cnv_lodo_${s}_s$k.log 2>&1 &
   done
   wait
   log "set $s trained"
 done
-cd $L
+cd $OUT
 ok=1
 for s in $SETS; do
   for f in models/amg/5in_lodo_${s}_p{1,2,3}.model models/abort/cnv_lodo_${s}_s{0,1,2}.model; do

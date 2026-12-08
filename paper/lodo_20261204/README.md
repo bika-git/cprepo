@@ -86,8 +86,8 @@ Models, all committed in `neural_models/lodo/`: `amg/5in_lodo_<set>_p1..3`, `abo
 the paper campaign's recipe on the rotation decks only (Norne MSW and SPE10 MOD02-01 stay test-only), from
 the paper campaign's residual logs plus two log runs of Norne and SPE9 (`run_lodo.sh <deck> lalog 0`, both
 identical to Flow's default). Both training scripts use single-threaded BLAS: a rerun gives bit-identical
-models (`md5.txt` in each model folder). Training needs the data folders named in the scripts (`WORK=`); a
-benchmark rerun does not.
+models (`md5.txt` in each model folder). Training needs the training data (`training_data/`, see "Training
+data" below); a benchmark rerun does not.
 
 ### `run_lodo_five.sh` / `run_lodo_seven.sh`: the five- and seven-arm benchmarks on any machine
 
@@ -178,3 +178,42 @@ BLAS changes them (ATLAS instead of OpenBLAS: SPE10 MOD02-01's default takes 319
 313), so `setup_bench_env.sh` links OpenBLAS where the generic BLAS is OpenBLAS and names the BLAS in
 `build/BUILD_COMMITS.txt`; another compiler can change them too. Wall times belong to the machine: compare
 changes against a default of the same machine and launch, never pinned with unpinned walls.
+
+### Training data (`training_data/`)
+
+`lodo_training_data_20261204.tar.zst` (45 MB; 671 MB, 531 files unpacked; `MANIFEST.sha256` = sha256 of
+every file) holds everything `train.sh` and `train_linabort.sh` read, under the paths they had on the
+machine of the paper, relative to its workspace folder (`5release/`, `4masterremove/`, `2remove/`):
+
+- neural AMG model: the release AMG sweeps (CSV per setting) of Norne and SPE9 (1 Dec), SPE11A and SPE11B
+  (30 Nov) and Smeaheia (4 Dec, with the two crashed settings' renamed CSVs);
+- neural abort model: the DBG file of every sweep run, the 48 Flow-default label runs of Norne and SPE9
+  (12 Nov), the augmented CSVs it reads through `--csv-dir`, and the test DBGs it only prints an evaluation
+  for; one test run of a deck outside this campaign is left out (`train_abort_policy.py` scores test runs
+  after the model is trained and looks up CSVs per run, so the models do not change);
+- neural linear-solve abort model: per log run `exit_code`, the DBG file and the residual log
+  (`linabort.log`, or `flow.log` with `--linear-solver-verbosity=2`).
+
+The two list files of the 1 Dec retrain that `train.sh` reads hold paths relative to the workspace;
+`train.sh` makes them `WORK` paths (as it does with the machine's own absolute paths).
+
+```
+mkdir -p /path/to/work
+tar -I zstd -xf training_data/lodo_training_data_20261204.tar.zst -C /path/to/work
+(cd /path/to/work && sha256sum -c --quiet $OLDPWD/training_data/MANIFEST.sha256)
+WORK=/path/to/work OUT=/path/to/out ./train.sh            # 18 AMG + 18 abort models, NC = training programs
+WORK=/path/to/work OUT=/path/to/out ./train_linabort.sh   # 18 linear-solve abort models
+```
+
+`train.sh` takes the training programs from `opm-simulators/doc/neural_cpr` of this repository (dfe494fdd
+after `setup_bench_env.sh`; unchanged since 024ee3d3b of 30 Nov, with which the models were trained); `NC=`
+names another folder. Check the new models against the committed ones (model and `.meta` files):
+
+```
+for d in amg abort linabort; do (cd /path/to/out/models/$d && md5sum -c --quiet $OLDPWD/../../neural_models/lodo/$d/md5.txt) && echo "$d: identical"; done
+```
+
+Checked 8 Dec on cno-0008: the archive unpacked into an empty folder, the training programs taken from
+dfe494fdd (`git archive`), `train.sh` (3 min) and `train_linabort.sh` (5 min) rebuilt all 54 models of
+`neural_models/lodo/` byte for byte (model and `.meta` files; numpy 1.26.4, Python 3.12.3); their file
+lists matched the 4 Dec training's except for the one left-out test run.

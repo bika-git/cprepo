@@ -8,7 +8,8 @@
 #   no<DECK>    the same without that deck (SPE11A and SPE11B: without their default and pair logs)
 # Norne MSW and SPE10 MOD02-01, which the paper campaign's models were trained on, are test-only here: in
 # no set; they are given to train_linabort.py only as excluded runs, so its replay shows them as unseen.
-# Residual logs (not in the repository; WORK = the folder that holds 5release/cprepo/tmp):
+# Residual logs (training_data/ of this folder, see README "Training data"; WORK = the folder that holds
+# 5release/cprepo/tmp, e.g. the unpacked archive):
 #   paper campaign runs, tmp/paper_decks_20261203/runs: <deck>_linlog_s0 (Flow's default with
 #     --linear-solver-verbosity=2) and spe11a/spe11b_pair_lalog_s0 (pair with OPM_CPR_LINABORT_LOG);
 #   tmp/lodo_20261204/runs/norne_lalog, spe9_lalog: made with "run_lodo.sh <deck> lalog 0".
@@ -17,7 +18,7 @@
 # Writes $OUT/models/linabort/lin_lodo_<set>_s<i>.model (+ .meta) and $OUT/logs/train_linabort_<set>.log;
 # OUT defaults to this folder.  No Flow run; about a minute per set.
 set -euo pipefail
-W=${WORK:?set WORK to the folder that holds the residual logs listed above (not in the repository)}
+W=${WORK:?set WORK to the folder that holds the residual logs listed above (training_data/ in the repository)}
 L=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 OUT=${OUT:-$L}
 LA=$(cd "$L/../paper_decks_20261203/linabort_20261204" && pwd)
