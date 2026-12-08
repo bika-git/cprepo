@@ -95,31 +95,58 @@ Arms `amg`, `abort`, `abort_sw`, `pair`, `pair_sw`, three seeds, on the nine dec
 their hold-out set and `all5`, test-only decks with `all5`). Arms that would repeat another run exactly are
 left out: on a deck whose Flow default has no linear-solver failure, `amg`, `abort_sw` and `pair_sw` equal
 the default, and `abort` equals `pair` unless that `pair` run had a linear-solver failure (checked after
-each `pair` run). With the default's failures as on the paper's machine: 9 default runs + 114 model runs,
-about 5 1/2 h at 32 ranks x 2 threads, Sleipner last (about 1 h).
+each `pair` run). With the default's failures as on the paper's machine: 27 default runs + 114 model runs
+a pass, about 6 h at 32 ranks x 2 threads, Sleipner last (about 1 1/2 h).
+
+Stable wall times (since 2026-12-08). Iteration counts repeat exactly from run to run; wall times do not.
+With the launch of the recorded runs (`mpirun --bind-to none`) identical runs differed by 3-5 % in wall
+time within a night, and each deck had a single default run, whose error moved every arm of the deck. The
+script therefore
+
+1. launches pinned (`PIN=1`): every rank on `THREADS` cores of its own, the ranks spread evenly over the
+   NUMA nodes (Open MPI `--map-by ppr:<ranks per node>:numa:pe=<THREADS> --bind-to core`, with
+   `OMP_PLACES=cores OMP_PROC_BIND=close`). On cno-0009 repeated default runs then agree within about 1 %
+   (2 % on SPE9), with the same iteration counts;
+2. runs Flow's default `DEFAULT_RUNS` (3) times per deck and pass and takes their median;
+3. runs the whole benchmark `PASSES` (2) times, one pass after the other, and writes `WALL.md`
+   (`wall_passes.py`): every wall time as the mean of the passes, and next to each change by how much the
+   passes differ, which is the timing error of the table;
+4. requires a run to repeat its iteration counts in every pass; `WALL.md` lists a run that does not and
+   leaves it out of the means.
+
+Pinned runs are 6-23 % quicker than unpinned ones, by a different amount on each deck, so the two must not
+be mixed: the script stops if `OUT` holds runs of another launch. The recorded runs of 4 and 7 Dec are
+unpinned; `PIN=0 PASSES=1 DEFAULT_RUNS=1` repeats that set-up.
 
 `run_lodo_seven.sh` adds `amg_norule` and `pair_norule` (the AMG model acting from the first step, alone
 and with the abort model; they show what the AMG model's after-failure rule is for). They act from the
-first step, so they run on every deck: 84 more runs (9 default + 198 model runs), about 3 h more. Both
-scripts use the same output folder, so a seven-arm run after a five-arm run adds only the no-rule runs.
+first step, so they run on every deck: 84 more runs a pass (27 default + 198 model runs), about 3 h more a
+pass. Both scripts use the same output folder, so a seven-arm run after a five-arm run adds only the
+no-rule runs.
 
 ```
 ./setup_bench_env.sh                         # repository root: builds flow at the pinned dfe494fdd, decks
 cd paper/lodo_20261204
 DRY_RUN=1 ./run_lodo_five.sh                 # the plan only
-nohup ./run_lodo_five.sh > five.out 2>&1 &   # all decks; DECK_LIST="spe9 spe11a" for some
+nohup ./run_lodo_five.sh > five.out 2>&1 &   # all decks, two passes; DECK_LIST="spe9 spe11a" for some
 nohup ./run_lodo_seven.sh > seven.out 2>&1 & # seven arms (after or instead of five)
+PASSES=3 ./run_lodo_five.sh                  # later: add a third pass to the same OUT
+python3 wall_passes.py OUT                   # rewrite OUT/WALL.md at any time
 ```
 
-Settings by environment: `FLOW`, `DECKS`, `NPROCS` (32), `THREADS` (2), `MPI_ARGS` (`--bind-to none`),
-`SEEDS` (`0 1 2`), `ARMS` (any of the nine; all nine = 9 default + 282 model runs), `DEFAULT_RUNS` (1),
-`OUT` (default `runs_lodo_<host>/` here, or `runs_five_<host>/` where a run before 7 Dec 21:30 made only
-that one; git-ignored), `FLOW_LOCK` (a lock file held during each run, to share the machine with other queues). In
-`OUT`: `runs/`, `TALLY.md` (wall-time tally, rewritten after every run), `summary.txt`, `jobs.txt`,
-`jobs_done.txt`, `queue.log`. A rerun skips finished runs; a file `STOP` in `OUT` ends it before the next run.
+Settings by environment: `FLOW`, `DECKS`, `NPROCS` (32), `THREADS` (2), `PIN` (1; 0 = `mpirun --bind-to
+none`), `MPI_ARGS` (mpirun flags given by hand; `PIN` is then ignored), `PASSES` (2), `DEFAULT_RUNS` (3),
+`SEEDS` (`0 1 2`), `ARMS` (any of the nine; all nine = 27 default + 282 model runs a pass), `OUT` (default
+`runs_lodo_pinned_<host>/` here; for an unpinned launch `runs_lodo_<host>/`, or `runs_five_<host>/` where a
+run before 7 Dec 21:30 made only that one; git-ignored), `FLOW_LOCK` (a lock file held during each run, to
+share the machine with other queues; a pinned run needs the machine to itself). Pass 1 is in `OUT`, pass
+k > 1 in `OUT/pass<k>`, each with `runs/`, `TALLY.md` (wall-time tally of the pass, rewritten after every
+run), `summary.txt`, `jobs.txt`, `jobs_done.txt`, `queue.log`; `OUT/WALL.md` covers all passes. A rerun
+skips finished runs; a file `STOP` in `OUT` ends it before the next run.
 
 `run_lodo.sh` reads the same variables (`FLOW_LA` = binary for `la`, `pair_la`, `lalog`, default `FLOW`;
-`RUNS_DIR`). `live_tally.py` takes Flow's default of a deck from the runs in `RUNS_DIR` (mean of the
+`RUNS_DIR`), but launches unpinned unless `PIN=1` is set, as all its recorded runs did; `./run_lodo.sh
+launch` prints the mpirun flags it would use. `live_tally.py` takes Flow's default of a deck from the runs in `RUNS_DIR` (mean of the
 default runs at this rank count); only Sleipner falls back to the paper campaign's default runs when there
 is none. `jobs.txt` in this folder stays the record of the 4 Dec runs.
 

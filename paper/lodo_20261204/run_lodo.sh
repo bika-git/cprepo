@@ -8,6 +8,7 @@
 #
 #   ./run_lodo.sh <deck> <arm> <seed> [<set>]    one run
 #   ./run_lodo.sh summary [pattern]              table of the runs done
+#   ./run_lodo.sh launch                         print the mpirun flags a run would get, and stop
 # TALLY.md (live_tally.py) is rewritten when a run starts and when it ends.
 # run_lodo_five.sh runs the five-arm benchmark on any machine with this script.
 #
@@ -34,8 +35,19 @@
 #                of the linear-solve abort model; must repeat Flow's default); set ignored
 #
 # Environment: FLOW (flow binary; FLOW_LA for the linear-solve abort arms, default FLOW), DECKS (decks
-# folder), NPROCS (MPI ranks, 32), THREADS (threads per rank, 2), MPI_ARGS ("--bind-to none"),
+# folder), NPROCS (MPI ranks, 32), THREADS (threads per rank, 2), PIN (0), MPI_ARGS,
 # RUNS_DIR (run folders, runs/ here), FLOW_LOCK (a lock file held during each run; none by default).
+#
+# Launch (2026-12-08).  PIN=0, the default here and the launch of all recorded runs: mpirun --bind-to
+# none; the system may move the ranks between cores and sockets during a run.  PIN=1, the default of
+# run_lodo_five.sh: every rank is fixed to THREADS cores of its own and the ranks are spread evenly over
+# the NUMA nodes (Open MPI: --map-by ppr:<ranks per node>:numa:pe=<THREADS> --bind-to core, with
+# OMP_PLACES=cores OMP_PROC_BIND=close for the threads).  On cno-0009 (4 x 18 cores) repeated default
+# runs then agree within about 1 % in wall time (2 % on SPE9), against 3-5 % unpinned, with the same
+# iteration counts; pinned runs are also 6-23 % quicker, by a different amount on each deck, so pinned
+# and unpinned wall times must never be compared or mixed.  PIN=1 stops with the reason when the
+# machine cannot be pinned this way.  MPI_ARGS, when set, is used as given and PIN is ignored
+# (MPI_ARGS="" = no extra mpirun flag).
 set -u
 W=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 R=$(cd "$W/../.." && pwd)
@@ -45,7 +57,7 @@ FLOW_LA=${FLOW_LA:-$FLOW}
 D=${DECKS:-$R/decks}
 RUNS_DIR=${RUNS_DIR:-$W/runs}
 export NPROCS=${NPROCS:-32} THREADS=${THREADS:-2} RUNS_DIR
-MPI_ARGS=${MPI_ARGS---bind-to none}
+PIN=${PIN:-0}
 FLOW_LOCK=${FLOW_LOCK:-}
 LA_THRESHOLD=0.9
 export OMP_NUM_THREADS=$THREADS
@@ -73,6 +85,38 @@ deck_flags() {
 cap_seconds() {
     case "$1" in sleipner) echo 7200 ;; *) echo 3600 ;; esac
 }
+
+# mpirun flags of the pinned launch: every rank on THREADS cores of its own, the ranks spread evenly over
+# the NUMA nodes.  Fails with the reason on stderr when this machine cannot be pinned that way.
+pinned_args() {
+    local nodes cores per
+    (( NPROCS > 1 )) || { echo "one rank runs without mpirun: nothing to pin" >&2; return 1; }
+    mpirun --version 2>/dev/null | grep -q "Open MPI" ||
+        { echo "mpirun is not Open MPI: give the binding flags of this MPI in MPI_ARGS" >&2; return 1; }
+    command -v lscpu >/dev/null || { echo "lscpu not found: cannot read the core layout" >&2; return 1; }
+    # NUMA nodes, and the physical cores of the smallest one
+    read -r nodes cores < <(lscpu -p=CORE,NODE | awk -F, '!/^#/ { node = ($2 == "" ? 0 : $2)
+                                if (!seen[node "," $1]++) n[node]++ }
+                            END { for (k in n) { c++; if (m == "" || n[k] < m) m = n[k] }; print c + 0, m + 0 }')
+    (( nodes >= 1 && cores >= 1 )) || { echo "could not read the core layout from lscpu" >&2; return 1; }
+    per=$(( (NPROCS + nodes - 1) / nodes ))
+    (( per * THREADS <= cores )) ||
+        { echo "$NPROCS ranks x $THREADS threads need $(( per * THREADS )) cores on a NUMA node, this machine has $cores" >&2; return 1; }
+    if (( nodes > 1 )); then echo "--map-by ppr:$per:numa:pe=$THREADS --bind-to core"
+    else echo "--map-by slot:pe=$THREADS --bind-to core"; fi
+}
+if [[ -z "${MPI_ARGS+x}" ]]; then
+    if [[ "$PIN" == 1 ]]; then
+        MPI_ARGS=$(pinned_args) || { echo "PIN=1: this machine cannot be pinned (PIN=0 runs unpinned)" >&2; exit 1; }
+    else
+        MPI_ARGS="--bind-to none"
+    fi
+fi
+# ranks bound to cores: fix each rank's threads to its cores too
+if [[ "$MPI_ARGS" == *"--bind-to core"* ]]; then
+    export OMP_PLACES=${OMP_PLACES:-cores} OMP_PROC_BIND=${OMP_PROC_BIND:-close}
+fi
+if [[ "${1:-}" == launch ]]; then echo "$MPI_ARGS"; exit 0; fi
 
 # Flow processes of any binary whose name starts with "flow" (flow_rel_20261203 shows as flow_rel_202612).
 flow_procs() { ps -eo comm= | grep -c '^flow'; }
@@ -161,7 +205,7 @@ run() {
             export OPM_CPR_LINABORT_MODEL="$linabort" OPM_CPR_LINABORT_THRESHOLD=$LA_THRESHOLD
         fi
         if [[ "$arm" == lalog ]]; then export OPM_CPR_LINABORT_LOG="$dir/linabort.log"; fi
-        env | grep -E '^(OPM_|OMP_NUM)' | sort >"$dir/env.txt"
+        env | grep -E '^(OPM_|OMP_)' | sort >"$dir/env.txt"
         local np=()
         # MPI_ARGS is split into words on purpose
         # shellcheck disable=SC2206

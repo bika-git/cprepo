@@ -23,28 +23,47 @@
 # only for a seed and set whose pair run had a linear-solver failure; otherwise the AMG model never acted
 # in it and abort = pair.  With the default's failures as on the machine of the paper, that is all five
 # arms on SPE11A, SPE11B, SPE10 MOD02-01 and Norne MSW and pair alone on the other five decks:
-# 9 default runs + 114 model runs, about 5 1/2 h at 32 ranks x 2 threads (Sleipner about 1 h of it).
+# 27 default runs + 114 model runs a pass, about 6 h at 32 ranks x 2 threads (Sleipner 1 1/2 h of it).
 # The no-rule arms of run_lodo_seven.sh,
 #   amg_norule   AMG model alone, acting from the first step (no after-failure rule) (neural-amg-norule)
 #   pair_norule  that AMG model + abort from the first step                    (neural-amg-norule+abort)
-# act from the first step, so they run on every deck: 84 more model runs (198 in all), about 3 h more (Sleipner about 1 h of it).
+# act from the first step, so they run on every deck: 84 more model runs a pass (198 in all), about 3 h
+# more a pass (Sleipner about 1 h of it).
 # Five and seven arms share the output folder: a run of one reuses the finished runs of the other.
 #
+# Stable wall times (2026-12-08).  Iteration counts repeat exactly from run to run; wall times do not.
+# With the launch of the recorded runs (mpirun --bind-to none) identical runs differed by 3-5 % in wall
+# time within a night and each deck had one default run, whose error moved every arm of the deck.  So:
+#   1. Pinned launch (PIN=1, see run_lodo.sh): identical runs agree within about 1 % (2 % on SPE9).
+#   2. Flow's default runs DEFAULT_RUNS (3) times per deck and pass; the deck's default is their median.
+#   3. The whole benchmark runs PASSES (2) times, pass 1 first, then pass 2, hours apart.  WALL.md
+#      (wall_passes.py) gives every wall time as the mean of the passes and, next to each change, by how
+#      much the passes differ: that difference is the timing error of the table.
+#   4. A run must repeat its iteration counts in every pass; WALL.md lists a run that does not and
+#      leaves it out of the means.
+# Pinned and unpinned wall times must not be mixed (pinned runs are 6-23 % quicker, by a different
+# amount on each deck): the script stops if OUT holds runs of another launch.
+#
 # Usage:
-#   ./run_lodo_five.sh                                  all nine decks
+#   ./run_lodo_five.sh                                  all nine decks, two passes
 #   DECK_LIST="spe9 spe11a" ./run_lodo_five.sh          some decks
 #   DRY_RUN=1 ./run_lodo_five.sh                        print the plan only
 #   nohup ./run_lodo_five.sh > five.out 2>&1 &          detached
+#   PASSES=3 ./run_lodo_five.sh                         later: add a third pass to the same OUT
+#   PIN=0 PASSES=1 DEFAULT_RUNS=1 ./run_lodo_five.sh    as the recorded runs of 7 Dec (unpinned, one pass)
 # A rerun skips the runs that are done.  A file STOP in the output folder ends it before the next run.
 #
 # Environment: FLOW (flow binary), DECKS (decks folder), NPROCS (MPI ranks, 32), THREADS (threads per
-# rank, 2), MPI_ARGS (extra mpirun flags, "--bind-to none"), SEEDS ("0 1 2"), ARMS (a subset of
-# "amg abort abort_sw pair pair_sw"; the other arms of run_lodo.sh also work), DEFAULT_RUNS (1),
-# OUT (output folder, default runs_lodo_<host> here, or runs_five_<host> if only that one exists
-# from a run before 7 Dec 21:30; kept out of git), FLOW_LOCK (a lock file held
-# during each run, for sharing the machine with other queues).
-# Output in OUT: runs/ (one folder per run), TALLY.md (wall-time tally, rewritten after every run),
-# summary.txt (one line per run), jobs.txt / jobs_done.txt (planned and finished runs), queue.log.
+# rank, 2), PIN (1 = pinned launch; 0 = mpirun --bind-to none), MPI_ARGS (mpirun flags given by hand;
+# PIN is then ignored), PASSES (2), DEFAULT_RUNS (3), SEEDS ("0 1 2"), ARMS (a subset of
+# "amg abort abort_sw pair pair_sw"; the other arms of run_lodo.sh also work), OUT (output folder, kept
+# out of git; default runs_lodo_pinned_<host> here; for an unpinned launch runs_lodo_<host>, or
+# runs_five_<host> if only that one exists from a run before 7 Dec 21:30), FLOW_LOCK (a lock file held
+# during each run, for sharing the machine with other queues; a pinned run needs the machine to itself).
+# Output: pass 1 in OUT, pass k > 1 in OUT/pass<k>, each with runs/ (one folder per run), TALLY.md
+# (wall-time tally of the pass, rewritten after every run), summary.txt (one line per run), jobs.txt /
+# jobs_done.txt (planned and finished runs), queue.log.  OUT/WALL.md: the wall times over all passes,
+# rewritten after every pass (python3 wall_passes.py OUT rewrites it at any time).
 set -u
 W=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 R=$(cd "$W/../.." && pwd)
@@ -52,17 +71,36 @@ FLOW=${FLOW:-$R/build/opm-simulators/bin/flow}
 D=${DECKS:-$R/decks}
 SEEDS=${SEEDS:-0 1 2}
 ARMS=${ARMS:-amg abort abort_sw pair pair_sw}
-DEFAULT_RUNS=${DEFAULT_RUNS:-1}
-if [[ -z "${OUT:-}" ]]; then
-    OUT=$W/runs_lodo_$(hostname -s)
-    [[ ! -d "$OUT" && -d "$W/runs_five_$(hostname -s)" ]] && OUT=$W/runs_five_$(hostname -s)   # older name
-fi
+DEFAULT_RUNS=${DEFAULT_RUNS:-3}
+PASSES=${PASSES:-2}
 ALL_DECKS="spe9 spe10mod01 norne_msw norne smeaheia spe11a spe10mod02 spe11b sleipner"
 DECK_LIST=${DECK_LIST:-$ALL_DECKS}
 DRY_RUN=${DRY_RUN:-0}
-export FLOW DECKS=$D NPROCS=${NPROCS:-32} THREADS=${THREADS:-2} FLOW_LOCK=${FLOW_LOCK:-}
-[[ -n "${MPI_ARGS+x}" ]] && export MPI_ARGS
-export RUNS_DIR=$OUT/runs JOBS_FILE=$OUT/jobs.txt JOBS_DONE=$OUT/jobs_done.txt TALLY=$OUT/TALLY.md QUEUE_LOG=$OUT/queue.log
+QUEUE_LOG=/dev/null
+die() { echo "ERROR: $*" >&2; exit 1; }
+export FLOW DECKS=$D NPROCS=${NPROCS:-32} THREADS=${THREADS:-2} FLOW_LOCK=${FLOW_LOCK:-} PIN=${PIN:-1}
+# The launch is settled once, here, so that every run of every pass gets the same.
+if [[ -z "${MPI_ARGS+x}" ]]; then
+    MPI_ARGS=$("$W/run_lodo.sh" launch) ||
+        die "no pinned launch on this machine (reason above).  PIN=0 runs with mpirun --bind-to none (wall times then differ by several per cent between identical runs), or give the binding flags in MPI_ARGS"
+fi
+export MPI_ARGS
+if [[ "$MPI_ARGS" == *"--bind-to core"* ]]; then LAUNCH=pinned; else LAUNCH=unpinned; fi
+if [[ -z "${OUT:-}" ]]; then
+    if [[ $LAUNCH == pinned ]]; then
+        OUT=$W/runs_lodo_pinned_$(hostname -s)
+    else
+        OUT=$W/runs_lodo_$(hostname -s)
+        [[ ! -d "$OUT" && -d "$W/runs_five_$(hostname -s)" ]] && OUT=$W/runs_five_$(hostname -s)   # older name
+    fi
+fi
+[[ "$PASSES" =~ ^[1-9][0-9]*$ ]] || die "PASSES must be a whole number >= 1 (is '$PASSES')"
+[[ "$DEFAULT_RUNS" =~ ^[1-9][0-9]*$ ]] || die "DEFAULT_RUNS must be a whole number >= 1 (is '$DEFAULT_RUNS')"
+pass_dir() { if (( $1 == 1 )); then echo "$OUT"; else echo "$OUT/pass$1"; fi; }
+use_pass() {   # the output files of pass $1
+    P=$(pass_dir "$1")
+    export RUNS_DIR=$P/runs JOBS_FILE=$P/jobs.txt JOBS_DONE=$P/jobs_done.txt TALLY=$P/TALLY.md QUEUE_LOG=$P/queue.log
+}
 # Arms that act only after the run's first linear-solver failure (= Flow's default on a deck without one).
 WAITING="amg abort_sw pair_sw"
 # Decks whose Flow default had linear-solver failures on the machine of the paper; used only to plan a
@@ -71,7 +109,6 @@ KNOWN_FAIL="spe11a spe11b spe10mod02 norne_msw"
 
 log() { echo "$(date '+%F %T') $*" | tee -a "$QUEUE_LOG"; }
 # (QUEUE_LOG is /dev/null in a dry run)
-die() { echo "ERROR: $*" >&2; exit 1; }
 held_set() {   # the model set without the deck, for a rotation deck
     case "$1" in norne) echo noNORNE ;; spe9) echo noSPE9 ;; spe11a) echo noSPE11A ;;
                  spe11b) echo noSPE11B ;; smeaheia) echo noSMEAHEIA ;; *) echo "" ;; esac
@@ -87,6 +124,14 @@ linfail() {
     [[ "$(cat "$dir/exit_code" 2>/dev/null)" == 0 ]] || { echo -1; return; }
     dbg=$(ls "$dir"/*.DBG 2>/dev/null | head -1)
     grep "Caught Exception.*Convergence failure for linear solver" "$dbg" 2>/dev/null | grep -vc "neural abort policy"
+}
+same_launch() {   # the runs already in this pass's folder were launched as this run will be
+    local f old new="$NPROCS ranks x $THREADS threads, mpirun $MPI_ARGS"
+    f=$(ls "$RUNS_DIR"/*/run_info.txt 2>/dev/null | head -1)
+    [[ -n "$f" ]] || return 0
+    old=$(sed -n 's/^host: [^,]*, //p' "$f" | head -1)
+    [[ "$old" == "$new" ]] ||
+        die "$RUNS_DIR holds runs launched as '$old'; this run would be '$new'.  Wall times of different launches must not be mixed: choose another OUT, or set PIN / MPI_ARGS / NPROCS / THREADS as for those runs"
 }
 binary_knows() {   # the flow binary, or an OPM library it links, holds the text
     local f
@@ -135,8 +180,8 @@ for d in $DECK_LIST; do
         done
     done
 done
+for ((p = 1; p <= PASSES; p++)); do use_pass "$p"; same_launch; done
 
-if (( DRY_RUN == 1 )); then JOBS_FILE=$(mktemp); QUEUE_LOG=/dev/null; else mkdir -p "$RUNS_DIR"; touch "$JOBS_FILE" "$JOBS_DONE"; fi
 plan() { grep -qxF "$*" "$JOBS_FILE" || echo "$*" >>"$JOBS_FILE"; }
 job() {   # job <deck> <arm> <seed> [set]: one run (skipped if done)
     if [[ -e "$OUT/STOP" ]]; then log "STOP file: ends before '$*'"; exit 0; fi
@@ -147,8 +192,12 @@ job() {   # job <deck> <arm> <seed> [set]: one run (skipped if done)
     grep -qxF "$*" "$JOBS_DONE" || echo "$*" >>"$JOBS_DONE"
 }
 
-log "$(wc -w <<<"$ARMS")-arm leave-one-deck-out benchmark: decks '$DECK_LIST', arms '$ARMS', seeds '$SEEDS', $NPROCS ranks x $THREADS threads"
-log "flow $FLOW ($(md5sum <"$FLOW" | cut -c1-32)), output $OUT"
+for ((p = 1; p <= PASSES; p++)); do
+use_pass "$p"
+if (( DRY_RUN == 1 )); then JOBS_FILE=$(mktemp); QUEUE_LOG=/dev/null; else mkdir -p "$RUNS_DIR"; touch "$JOBS_FILE" "$JOBS_DONE"; fi
+log "$(wc -w <<<"$ARMS")-arm leave-one-deck-out benchmark, pass $p of $PASSES: decks '$DECK_LIST', arms '$ARMS', seeds '$SEEDS', $DEFAULT_RUNS default runs per deck"
+log "launch ($LAUNCH): $NPROCS ranks x $THREADS threads, mpirun $MPI_ARGS"
+log "flow $FLOW ($(md5sum <"$FLOW" | cut -c1-32)), output $P"
 for d in $DECK_LIST; do
     for ((k = 0; k < DEFAULT_RUNS; k++)); do job "$d" default "$k"; done
     lf=$(linfail "$(run_dir "$d" default 0)"); how="Flow's default has $lf linear-solver failures"
@@ -182,7 +231,9 @@ for d in $DECK_LIST; do
         done
     done
 done
-(( DRY_RUN == 1 )) && { echo "planned runs: $(grep -c . "$JOBS_FILE") (list: $JOBS_FILE)"; exit 0; }
-"$W/run_lodo.sh" summary >"$OUT/summary.txt"
+(( DRY_RUN == 1 )) && { echo "planned runs: $(grep -c . "$JOBS_FILE") a pass, passes: $PASSES (list of a pass: $JOBS_FILE)"; exit 0; }
+"$W/run_lodo.sh" summary >"$P/summary.txt"
 python3 "$W/live_tally.py" || true
-log "done: $(grep -c . "$JOBS_DONE") runs; tally $TALLY, one line per run $OUT/summary.txt"
+python3 "$W/wall_passes.py" "$OUT" || log "WARNING: wall_passes.py failed; $OUT/WALL.md is not up to date"
+log "pass $p of $PASSES done: $(grep -c . "$JOBS_DONE") runs; tally of the pass $TALLY, one line per run $P/summary.txt, wall times over the passes $OUT/WALL.md"
+done
