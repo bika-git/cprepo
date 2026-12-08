@@ -48,6 +48,13 @@ def num(text):
         return None
 
 
+def canon_launch(text):
+    """One launch, written two ways (see canon_launch in run_lodo_five.sh): the pinned run on cno-0008 of
+    8 Dec recorded ":PE=2 ... --report-bindings, OMP_PLACES=cores OMP_PROC_BIND=close" for ":pe=2"."""
+    text = re.sub(r":PE=", ":pe=", text).replace(" --report-bindings", "")
+    return re.sub(r", OMP_PLACES=.*$", "", text)
+
+
 def read_pass(folder):
     """Finished runs of one pass: name -> dict."""
     runs_dir = os.path.join(folder, "runs")
@@ -81,7 +88,7 @@ def read_pass(folder):
             with open(os.path.join(runs_dir, run["name"], "run_info.txt")) as handle:
                 for row in handle:
                     if row.startswith("host: "):
-                        run["launch"] = row[6:].strip()
+                        run["launch"] = canon_launch(row[6:].strip())
         except OSError:
             pass
         run["ok"] = run["exit"] == "0" and None not in (run["newton"], run["linear"], run["setup"], run["sim"])

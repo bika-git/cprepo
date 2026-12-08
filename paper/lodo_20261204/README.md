@@ -118,6 +118,13 @@ Pinned runs are 6-23 % quicker than unpinned ones, by a different amount on each
 be mixed: the script stops if `OUT` holds runs of another launch. The recorded runs of 4 and 7 Dec are
 unpinned; `PIN=0 PASSES=1 DEFAULT_RUNS=1` repeats that set-up.
 
+On cno-0008 the seven arms ran pinned on 8 Dec (05:40-14:43, 225 runs, one pass, `runs_lodo_pinned_cno-0008`,
+with an earlier version of these scripts that wrote the same binding as `--map-by ppr:8:numa:PE=2 --bind-to
+core --report-bindings, OMP_PLACES=cores OMP_PROC_BIND=close`; `run_lodo_five.sh` and `wall_passes.py` take
+that for the launch they use, so a rerun there adds pass 2). Its 138 runs that the unpinned run of 7 Dec
+also made have the same iteration counts and are 8.4 % quicker (geometric mean); its three default runs per
+deck agree within 0.5 % except SPE10 MOD02-01, where runs of the default's exact iterations took 177-201 s.
+
 `run_lodo_seven.sh` adds `amg_norule` and `pair_norule` (the AMG model acting from the first step, alone
 and with the abort model; they show what the AMG model's after-failure rule is for). They act from the
 first step, so they run on every deck: 84 more runs a pass (27 default + 198 model runs), about 3 h more a

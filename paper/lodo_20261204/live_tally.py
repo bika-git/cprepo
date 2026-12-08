@@ -30,6 +30,31 @@ TALLY = os.environ.get("TALLY") or os.path.join(W, "TALLY.md")
 QUEUE_LOG = os.environ.get("QUEUE_LOG") or os.path.join(W, "queue.log")
 PW = os.path.join(os.path.dirname(W), "paper_decks_20261203")
 
+
+def launch():
+    """mpirun flags of the runs, from the first run_info.txt in RUNS_DIR (run_lodo.sh writes them)."""
+    try:
+        names = sorted(os.listdir(R))
+    except OSError:
+        names = []
+    for name in names:
+        try:
+            with open(os.path.join(R, name, "run_info.txt")) as handle:
+                for row in handle:
+                    if row.startswith("host: ") and ", mpirun " in row:
+                        return row.split(", mpirun ", 1)[1].strip()
+        except OSError:
+            continue
+    return None
+
+
+def launch_sentence():
+    flags = launch()
+    if not flags:
+        return ""
+    how = "pinned: every rank on cores of its own, NUMA-locally" if "bind-to core" in flags else "not pinned"
+    return f"Launch: mpirun {flags} ({how}). "
+
 # key, name, held-out set name (rotation deck) or None (test-only deck); queue order
 DECKS = [("spe9", "SPE9", "noSPE9"), ("spe10mod01", "SPE10 MOD01-01", None),
          ("norne_msw", "Norne MSW", None), ("norne", "Norne", "noNORNE"),
@@ -251,7 +276,7 @@ def main():
             "On decks whose Flow default has no linear-solver failure (SPE9, SPE10 MOD01-01, Norne, Smeaheia, "
             "Sleipner) `amg`, `abort_sw` and `pair_sw` repeat Flow's default by construction and `abort` repeats "
             "`pair`, so they are not run there.", "",
-            f"Wall = setup + simulation, {NP} ranks. Wall swings by a few per cent between identical "
+            launch_sentence() + f"Wall = setup + simulation, {NP} ranks. Wall swings by a few per cent between identical "
             "runs (SPE11B: 4.8 s RMS); Newton and linear counts are exact. Changes are against Flow's default "
             "of the same deck (the mean of its default runs; Sleipner in the campaign of 4 Dec: the paper "
             "campaign's default runs).", ""]

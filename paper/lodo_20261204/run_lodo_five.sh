@@ -125,12 +125,16 @@ linfail() {
     dbg=$(ls "$dir"/*.DBG 2>/dev/null | head -1)
     grep "Caught Exception.*Convergence failure for linear solver" "$dbg" 2>/dev/null | grep -vc "neural abort policy"
 }
+# One launch, written two ways: the pinned run on cno-0008 of 8 Dec recorded "...numa:PE=2 --bind-to core
+# --report-bindings, OMP_PLACES=cores OMP_PROC_BIND=close" for the binding this script gives as "...numa:pe=2
+# --bind-to core" (same OMP settings; --report-bindings only prints the binding).
+canon_launch() { sed -E 's/:PE=/:pe=/g; s/ --report-bindings//g; s/, OMP_PLACES=.*$//' <<<"$1"; }
 same_launch() {   # the runs already in this pass's folder were launched as this run will be
     local f old new="$NPROCS ranks x $THREADS threads, mpirun $MPI_ARGS"
     f=$(ls "$RUNS_DIR"/*/run_info.txt 2>/dev/null | head -1)
     [[ -n "$f" ]] || return 0
     old=$(sed -n 's/^host: [^,]*, //p' "$f" | head -1)
-    [[ "$old" == "$new" ]] ||
+    [[ "$(canon_launch "$old")" == "$(canon_launch "$new")" ]] ||
         die "$RUNS_DIR holds runs launched as '$old'; this run would be '$new'.  Wall times of different launches must not be mixed: choose another OUT, or set PIN / MPI_ARGS / NPROCS / THREADS as for those runs"
 }
 binary_knows() {   # the flow binary, or an OPM library it links, holds the text
