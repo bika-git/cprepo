@@ -28,6 +28,10 @@ JOBS_FILE = os.environ.get("JOBS_FILE") or os.path.join(W, "jobs.txt")
 JOBS_DONE = os.environ.get("JOBS_DONE") or os.path.join(W, "jobs_done.txt")
 TALLY = os.environ.get("TALLY") or os.path.join(W, "TALLY.md")
 QUEUE_LOG = os.environ.get("QUEUE_LOG") or os.path.join(W, "queue.log")
+try:   # mpirun flags of the runs (run_lodo_five.sh writes OUT/launch.txt; none = runs before 8 Dec)
+    LAUNCH = open(os.path.join(os.path.dirname(os.path.abspath(R)), "launch.txt")).read().strip()
+except OSError:
+    LAUNCH = "--bind-to none"
 PW = os.path.join(os.path.dirname(W), "paper_decks_20261203")
 
 # key, name, held-out set name (rotation deck) or None (test-only deck); queue order
@@ -251,6 +255,7 @@ def main():
             "On decks whose Flow default has no linear-solver failure (SPE9, SPE10 MOD01-01, Norne, Smeaheia, "
             "Sleipner) `amg`, `abort_sw` and `pair_sw` repeat Flow's default by construction and `abort` repeats "
             "`pair`, so they are not run there.", "",
+            f"Launch: mpirun {LAUNCH} ({'pinned: every rank on cores of its own, NUMA-locally' if 'bind-to core' in LAUNCH else 'not pinned'}). "
             f"Wall = setup + simulation, {NP} ranks. Wall swings by a few per cent between identical "
             "runs (SPE11B: 4.8 s RMS); Newton and linear counts are exact. Changes are against Flow's default "
             "of the same deck (the mean of its default runs; Sleipner in the campaign of 4 Dec: the paper "

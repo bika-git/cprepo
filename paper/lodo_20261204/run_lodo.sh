@@ -34,8 +34,15 @@
 #                of the linear-solve abort model; must repeat Flow's default); set ignored
 #
 # Environment: FLOW (flow binary; FLOW_LA for the linear-solve abort arms, default FLOW), DECKS (decks
-# folder), NPROCS (MPI ranks, 32), THREADS (threads per rank, 2), MPI_ARGS ("--bind-to none"),
-# RUNS_DIR (run folders, runs/ here), FLOW_LOCK (a lock file held during each run; none by default).
+# folder), NPROCS (MPI ranks, 32), THREADS (threads per rank, 2), PIN (launch, below), MPI_ARGS (mpirun
+# flags; when set, they replace the launch PIN chooses), RUNS_DIR (run folders, runs/ here), FLOW_LOCK (a
+# lock file held during each run; none by default).
+# Launch (8 Dec): PIN=1 pins every rank to THREADS cores of its own, NUMA-locally: NPROCS/<NUMA nodes>
+# ranks per NUMA node (32 x 2 on a 4-node machine: --map-by ppr:8:numa:PE=2 --bind-to core), OpenMP
+# threads on those cores (OMP_PLACES=cores, OMP_PROC_BIND=close), bindings reported at the top of
+# flow.log.  Same iteration counts as unpinned, wall about 6-23 % lower and repeatable to about 1 %.
+# PIN=0 (the default here) = --bind-to none, the launch of every run before 8 Dec.  run_lodo_five.sh
+# and run_lodo_seven.sh set PIN=1 unless told otherwise.  Pinned and unpinned walls must not be mixed.
 set -u
 W=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 R=$(cd "$W/../.." && pwd)
@@ -45,7 +52,31 @@ FLOW_LA=${FLOW_LA:-$FLOW}
 D=${DECKS:-$R/decks}
 RUNS_DIR=${RUNS_DIR:-$W/runs}
 export NPROCS=${NPROCS:-32} THREADS=${THREADS:-2} RUNS_DIR
-MPI_ARGS=${MPI_ARGS---bind-to none}
+PIN=${PIN:-0}
+launch_args() {   # the mpirun flags of this launch
+    if [[ -n "${MPI_ARGS+x}" ]]; then echo "$MPI_ARGS"; return 0; fi
+    if [[ "$PIN" != 1 ]]; then echo "--bind-to none"; return 0; fi
+    local nodes cores per
+    nodes=$(lscpu -p=NODE | grep -v '^#' | sort -u | wc -l)
+    cores=$(lscpu -p=CORE,NODE | grep -v '^#' | sort -u |
+            awk -F, '{c[$2]++} END {m = 0; for (n in c) if (m == 0 || c[n] < m) m = c[n]; print m}')
+    if (( nodes < 1 || NPROCS % nodes != 0 )); then
+        echo "PIN=1: $NPROCS ranks do not divide evenly over $nodes NUMA nodes (set NPROCS, MPI_ARGS or PIN=0)" >&2
+        return 1
+    fi
+    per=$(( NPROCS / nodes ))
+    if (( per * THREADS > cores )); then
+        echo "PIN=1: $per ranks x $THREADS threads do not fit the $cores cores of a NUMA node (set NPROCS, THREADS, MPI_ARGS or PIN=0)" >&2
+        return 1
+    fi
+    echo "--map-by ppr:$per:numa:PE=$THREADS --bind-to core --report-bindings"
+}
+if [[ "${1:-}" != summary ]]; then
+    LAUNCH=$(launch_args) || exit 1
+    if [[ -z "${MPI_ARGS+x}" && "$PIN" == 1 ]]; then
+        export OMP_PLACES=${OMP_PLACES:-cores} OMP_PROC_BIND=${OMP_PROC_BIND:-close}
+    fi
+fi
 FLOW_LOCK=${FLOW_LOCK:-}
 LA_THRESHOLD=0.9
 export OMP_NUM_THREADS=$THREADS
@@ -135,7 +166,7 @@ run() {
     echo "GB free per NUMA node at start: $(for n in /sys/devices/system/node/node*/meminfo; do awk '/MemFree/ {printf "%d ", $4/1048576}' "$n"; done)" >>"$dir/run_info.txt"
     echo "deck: $(deck_file "$deck")" >>"$dir/run_info.txt"
     echo "flow: $flow ($(md5sum <"$flow" | cut -c1-32))" >>"$dir/run_info.txt"
-    echo "host: $(hostname -s), $NPROCS ranks x $THREADS threads, mpirun $MPI_ARGS" >>"$dir/run_info.txt"
+    echo "host: $(hostname -s), $NPROCS ranks x $THREADS threads, mpirun $LAUNCH${OMP_PLACES:+, OMP_PLACES=$OMP_PLACES}${OMP_PROC_BIND:+ OMP_PROC_BIND=$OMP_PROC_BIND}" >>"$dir/run_info.txt"
     [[ -n "$models" ]] && echo "models:$models" >>"$dir/run_info.txt"
     touch "$dir/.running"
     python3 "$W/live_tally.py" >/dev/null 2>&1 || true   # TALLY.md: name the run
@@ -161,11 +192,11 @@ run() {
             export OPM_CPR_LINABORT_MODEL="$linabort" OPM_CPR_LINABORT_THRESHOLD=$LA_THRESHOLD
         fi
         if [[ "$arm" == lalog ]]; then export OPM_CPR_LINABORT_LOG="$dir/linabort.log"; fi
-        env | grep -E '^(OPM_|OMP_NUM)' | sort >"$dir/env.txt"
+        env | grep -E '^(OPM_|OMP_)' | sort >"$dir/env.txt"
         local np=()
-        # MPI_ARGS is split into words on purpose
+        # LAUNCH is split into words on purpose
         # shellcheck disable=SC2206
-        if (( NPROCS > 1 )); then np=(mpirun $MPI_ARGS -np "$NPROCS"); fi
+        if (( NPROCS > 1 )); then np=(mpirun $LAUNCH -np "$NPROCS"); fi
         cd "$W" &&
         timeout --signal=TERM --kill-after=60 "$(cap_seconds "$deck")" \
             "${np[@]}" "$flow" --threads-per-process="$THREADS" $(deck_flags "$deck") \
@@ -200,6 +231,7 @@ summary_dir() {
         "$(basename "$dir")" "$st" "${n:--}" "${l:--}" "${su:--}" "${si:--}" "${g:--}" "${amgc:--}" "${amgn:--}" "${lf:--}" "${nf:--}" "${first:+first failure $first}" "${over:--}" "${le:--}"
 }
 
+if [[ "${1:-}" == __launch__ ]]; then echo "$LAUNCH"; exit 0; fi   # for run_lodo_five.sh
 if [[ "${1:-}" == summary ]]; then
     for d in "$RUNS_DIR"/*${2:-}*/; do [[ -d "$d" ]] && summary_dir "${d%/}"; done
     exit 0

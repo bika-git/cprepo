@@ -95,13 +95,26 @@ Arms `amg`, `abort`, `abort_sw`, `pair`, `pair_sw`, three seeds, on the nine dec
 their hold-out set and `all5`, test-only decks with `all5`). Arms that would repeat another run exactly are
 left out: on a deck whose Flow default has no linear-solver failure, `amg`, `abort_sw` and `pair_sw` equal
 the default, and `abort` equals `pair` unless that `pair` run had a linear-solver failure (checked after
-each `pair` run). With the default's failures as on the paper's machine: 9 default runs + 114 model runs,
-about 5 1/2 h at 32 ranks x 2 threads, Sleipner last (about 1 h).
+each `pair` run). With the default's failures as on the paper's machine: 27 default runs (three per deck)
++ 114 model runs, about 5 1/2 h at 32 ranks x 2 threads, Sleipner last (about 1 h).
 
 `run_lodo_seven.sh` adds `amg_norule` and `pair_norule` (the AMG model acting from the first step, alone
 and with the abort model; they show what the AMG model's after-failure rule is for). They act from the
-first step, so they run on every deck: 84 more runs (9 default + 198 model runs), about 3 h more. Both
+first step, so they run on every deck: 84 more runs (27 default + 198 model runs in all), about 3 h more. Both
 scripts use the same output folder, so a seven-arm run after a five-arm run adds only the no-rule runs.
+
+**Launch (8 Dec): pinned.** Both scripts pin every MPI rank to cores of its own, NUMA-locally, with its
+OpenMP threads on those cores: `mpirun --map-by ppr:<NPROCS/NUMA nodes>:numa:PE=<THREADS> --bind-to core`,
+`OMP_PLACES=cores`, `OMP_PROC_BIND=close` (32 x 2 on a 4-node machine: 8 ranks x 2 cores per node; the
+layout is taken from `lscpu`, and a layout that does not fit stops the script). Pinned runs do the same
+iterations as unpinned ones but are 6-23 % faster, depending on the deck, and repeat to about 1 % (cno-0009
+A/B test, 8 Dec; the 5 Dec probe on cno-0008: Smeaheia -8 %, SPE11B -12.6 %). The pinned seven-arm run on
+cno-0008 (8 Dec) took 9 h; its 138 runs that the unpinned run of 7 Dec also made have the same iteration
+counts and are 8.4 % faster (geometric mean). Pinning speeds up Flow's
+default as much as the models, so only changes against a pinned default count, and pinned and unpinned
+walls are never mixed: the launch is written to `OUT/launch.txt`, and a folder is not continued with another
+launch. `PIN=0` gives the old `--bind-to none` (every run before 8 Dec); `MPI_ARGS` replaces both. Pinning
+needs the machine to itself: another job on the same cores slows a pinned run more than an unpinned one.
 
 ```
 ./setup_bench_env.sh                         # repository root: builds flow at the pinned dfe494fdd, decks
@@ -111,15 +124,17 @@ nohup ./run_lodo_five.sh > five.out 2>&1 &   # all decks; DECK_LIST="spe9 spe11a
 nohup ./run_lodo_seven.sh > seven.out 2>&1 & # seven arms (after or instead of five)
 ```
 
-Settings by environment: `FLOW`, `DECKS`, `NPROCS` (32), `THREADS` (2), `MPI_ARGS` (`--bind-to none`),
-`SEEDS` (`0 1 2`), `ARMS` (any of the nine; all nine = 9 default + 282 model runs), `DEFAULT_RUNS` (1),
-`OUT` (default `runs_lodo_<host>/` here, or `runs_five_<host>/` where a run before 7 Dec 21:30 made only
-that one; git-ignored), `FLOW_LOCK` (a lock file held during each run, to share the machine with other queues). In
+Settings by environment: `FLOW`, `DECKS`, `NPROCS` (32), `THREADS` (2), `PIN` (1 = pinned, 0 =
+`--bind-to none`), `MPI_ARGS` (replaces the launch `PIN` chooses), `SEEDS` (`0 1 2`), `ARMS` (any of the
+nine; all nine = 27 default + 282 model runs), `DEFAULT_RUNS` (3), `OUT` (default `runs_lodo_pinned_<host>/`
+here; unpinned: `runs_lodo_<host>/`, or `runs_five_<host>/` where a run before 7 Dec 21:30 made only that
+one; git-ignored), `FLOW_LOCK` (a lock file held during each run, to share the machine with other queues). In
 `OUT`: `runs/`, `TALLY.md` (wall-time tally, rewritten after every run), `summary.txt`, `jobs.txt`,
 `jobs_done.txt`, `queue.log`. A rerun skips finished runs; a file `STOP` in `OUT` ends it before the next run.
 
 `run_lodo.sh` reads the same variables (`FLOW_LA` = binary for `la`, `pair_la`, `lalog`, default `FLOW`;
-`RUNS_DIR`). `live_tally.py` takes Flow's default of a deck from the runs in `RUNS_DIR` (mean of the
+`RUNS_DIR`; `PIN` defaults to 0 there, so a single run is pinned only with `PIN=1`). Each run records its
+launch in `run_info.txt` and `env.txt`, and a pinned run's `flow.log` starts with mpirun's binding report. `live_tally.py` takes Flow's default of a deck from the runs in `RUNS_DIR` (mean of the
 default runs at this rank count); only Sleipner falls back to the paper campaign's default runs when there
 is none. `jobs.txt` in this folder stays the record of the 4 Dec runs.
 

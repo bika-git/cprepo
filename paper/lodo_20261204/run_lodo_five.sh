@@ -16,6 +16,12 @@
 # and Smeaheia; no<DECK> = the same without that deck.  A rotation deck runs with no<DECK> (UNSEEN) and
 # all5 (SEEN); a test-only deck (Norne MSW, SPE10 MOD01-01, SPE10 MOD02-01, Sleipner) with all5 (UNSEEN).
 #
+# Launch (8 Dec): pinned (PIN=1, the default here; see run_lodo.sh): every rank on cores of its own,
+# NUMA-locally.  Same iteration counts as the unpinned launch of the runs before 8 Dec, wall about 6-23 %
+# lower and repeatable to about 1 %, so Flow's default runs DEFAULT_RUNS = 3 times.  The launch is
+# recorded in OUT/launch.txt; a folder is never continued with another launch (pinned and unpinned walls
+# must not be mixed).  PIN=0 = the old --bind-to none.
+#
 # Per deck, quickest first (Sleipner last): Flow's default (DEFAULT_RUNS runs), then the arms for each
 # seed and model set.  Runs that would repeat other runs exactly are left out.  If Flow's default run
 # of the deck has no linear-solver failure, amg, abort_sw and pair_sw would repeat it (they act only
@@ -23,7 +29,7 @@
 # only for a seed and set whose pair run had a linear-solver failure; otherwise the AMG model never acted
 # in it and abort = pair.  With the default's failures as on the machine of the paper, that is all five
 # arms on SPE11A, SPE11B, SPE10 MOD02-01 and Norne MSW and pair alone on the other five decks:
-# 9 default runs + 114 model runs, about 5 1/2 h at 32 ranks x 2 threads (Sleipner about 1 h of it).
+# 27 default runs + 114 model runs, about 5 1/2 h at 32 ranks x 2 threads (Sleipner about 1 h of it).
 # The no-rule arms of run_lodo_seven.sh,
 #   amg_norule   AMG model alone, acting from the first step (no after-failure rule) (neural-amg-norule)
 #   pair_norule  that AMG model + abort from the first step                    (neural-amg-norule+abort)
@@ -38,10 +44,11 @@
 # A rerun skips the runs that are done.  A file STOP in the output folder ends it before the next run.
 #
 # Environment: FLOW (flow binary), DECKS (decks folder), NPROCS (MPI ranks, 32), THREADS (threads per
-# rank, 2), MPI_ARGS (extra mpirun flags, "--bind-to none"), SEEDS ("0 1 2"), ARMS (a subset of
-# "amg abort abort_sw pair pair_sw"; the other arms of run_lodo.sh also work), DEFAULT_RUNS (1),
-# OUT (output folder, default runs_lodo_<host> here, or runs_five_<host> if only that one exists
-# from a run before 7 Dec 21:30; kept out of git), FLOW_LOCK (a lock file held
+# rank, 2), PIN (1 = pinned launch, default; 0 = --bind-to none), MPI_ARGS (mpirun flags, replace the
+# launch PIN chooses), SEEDS ("0 1 2"), ARMS (a subset of "amg abort abort_sw pair pair_sw"; the other
+# arms of run_lodo.sh also work), DEFAULT_RUNS (3),
+# OUT (output folder, default runs_lodo_pinned_<host> here; unpinned: runs_lodo_<host>, or
+# runs_five_<host> if only that one exists from a run before 7 Dec 21:30; kept out of git), FLOW_LOCK (a lock file held
 # during each run, for sharing the machine with other queues).
 # Output in OUT: runs/ (one folder per run), TALLY.md (wall-time tally, rewritten after every run),
 # summary.txt (one line per run), jobs.txt / jobs_done.txt (planned and finished runs), queue.log.
@@ -52,10 +59,18 @@ FLOW=${FLOW:-$R/build/opm-simulators/bin/flow}
 D=${DECKS:-$R/decks}
 SEEDS=${SEEDS:-0 1 2}
 ARMS=${ARMS:-amg abort abort_sw pair pair_sw}
-DEFAULT_RUNS=${DEFAULT_RUNS:-1}
+DEFAULT_RUNS=${DEFAULT_RUNS:-3}
+export PIN=${PIN:-1}
+if [[ "$PIN" == 1 && -z "${MPI_ARGS+x}" ]]; then   # as run_lodo.sh sets them, here for the log
+    export OMP_PLACES=${OMP_PLACES:-cores} OMP_PROC_BIND=${OMP_PROC_BIND:-close}
+fi
 if [[ -z "${OUT:-}" ]]; then
-    OUT=$W/runs_lodo_$(hostname -s)
-    [[ ! -d "$OUT" && -d "$W/runs_five_$(hostname -s)" ]] && OUT=$W/runs_five_$(hostname -s)   # older name
+    if [[ "$PIN" == 1 && -z "${MPI_ARGS+x}" ]]; then
+        OUT=$W/runs_lodo_pinned_$(hostname -s)
+    else
+        OUT=$W/runs_lodo_$(hostname -s)
+        [[ ! -d "$OUT" && -d "$W/runs_five_$(hostname -s)" ]] && OUT=$W/runs_five_$(hostname -s)   # older name
+    fi
 fi
 ALL_DECKS="spe9 spe10mod01 norne_msw norne smeaheia spe11a spe10mod02 spe11b sleipner"
 DECK_LIST=${DECK_LIST:-$ALL_DECKS}
@@ -136,7 +151,17 @@ for d in $DECK_LIST; do
     done
 done
 
-if (( DRY_RUN == 1 )); then JOBS_FILE=$(mktemp); QUEUE_LOG=/dev/null; else mkdir -p "$RUNS_DIR"; touch "$JOBS_FILE" "$JOBS_DONE"; fi
+# ---- launch: one per output folder
+LAUNCH=$("$W/run_lodo.sh" __launch__) || die "no launch for this machine (see the message above)"
+if [[ -f "$OUT/launch.txt" ]]; then
+    [[ "$(cat "$OUT/launch.txt")" == "$LAUNCH" ]] ||
+        die "$OUT holds runs launched with '$(cat "$OUT/launch.txt")', not '$LAUNCH': use another OUT (or the same PIN / MPI_ARGS)"
+elif compgen -G "$RUNS_DIR/*/exit_code" >/dev/null; then
+    [[ "$LAUNCH" == "--bind-to none" ]] ||
+        die "$OUT holds runs from before 8 Dec, launched with --bind-to none, not '$LAUNCH': use another OUT (or PIN=0)"
+fi
+if (( DRY_RUN == 1 )); then JOBS_FILE=$(mktemp); QUEUE_LOG=/dev/null
+else mkdir -p "$RUNS_DIR"; touch "$JOBS_FILE" "$JOBS_DONE"; echo "$LAUNCH" >"$OUT/launch.txt"; fi
 plan() { grep -qxF "$*" "$JOBS_FILE" || echo "$*" >>"$JOBS_FILE"; }
 job() {   # job <deck> <arm> <seed> [set]: one run (skipped if done)
     if [[ -e "$OUT/STOP" ]]; then log "STOP file: ends before '$*'"; exit 0; fi
@@ -149,6 +174,8 @@ job() {   # job <deck> <arm> <seed> [set]: one run (skipped if done)
 
 log "$(wc -w <<<"$ARMS")-arm leave-one-deck-out benchmark: decks '$DECK_LIST', arms '$ARMS', seeds '$SEEDS', $NPROCS ranks x $THREADS threads"
 log "flow $FLOW ($(md5sum <"$FLOW" | cut -c1-32)), output $OUT"
+log "launch: mpirun $LAUNCH -np $NPROCS, $THREADS threads per rank${OMP_PLACES:+, OMP_PLACES=$OMP_PLACES OMP_PROC_BIND=${OMP_PROC_BIND:-}}"
+
 for d in $DECK_LIST; do
     for ((k = 0; k < DEFAULT_RUNS; k++)); do job "$d" default "$k"; done
     lf=$(linfail "$(run_dir "$d" default 0)"); how="Flow's default has $lf linear-solver failures"
