@@ -109,8 +109,8 @@ OpenMP threads on those cores: `mpirun --map-by ppr:<NPROCS/NUMA nodes>:numa:PE=
 layout is taken from `lscpu`, and a layout that does not fit stops the script). Pinned runs do the same
 iterations as unpinned ones but are 6-23 % faster, depending on the deck, and repeat to about 1 % (cno-0009
 A/B test, 8 Dec; the 5 Dec probe on cno-0008: Smeaheia -8 %, SPE11B -12.6 %). The pinned seven-arm run on
-cno-0008 (8 Dec) took 9 h; its 138 runs that the unpinned run of 7 Dec also made have the same iteration
-counts and are 8.4 % faster (geometric mean). Pinning speeds up Flow's
+cno-0008 (8 Dec) took 9 h; all 207 runs that the unpinned run of 7 Dec also made have the same iteration
+counts and are 8.7 % faster (geometric mean). Pinning speeds up Flow's
 default as much as the models, so only changes against a pinned default count, and pinned and unpinned
 walls are never mixed: the launch is written to `OUT/launch.txt`, and a folder is not continued with another
 launch. `PIN=0` gives the old `--bind-to none` (every run before 8 Dec); `MPI_ARGS` replaces both. Pinning
@@ -142,3 +142,39 @@ Checked 7 Dec on the paper's machine (binary `flow_linabortA_20261207` = dfe494f
 both sets) and Norne MSW (seed 0) Flow's default, `pair` and `pair_sw` give the 4 Dec iteration counts, and
 `train_linabort.sh` rebuilds the 36 linear-solve abort models bit for bit; `run_lodo_seven.sh` on SPE9
 (seed 0) adds only the four no-rule runs, and the held-out ones match the campaign's runs of 7 Dec.
+
+### Results of 7-8 Dec on cno-0008 and how to reproduce them (`records_cno-0008/`)
+
+Two seven-arm runs on cno-0008 (4 sockets x 18 cores, one NUMA node per socket; details in
+`records_cno-0008/MACHINE_AND_BUILD.md`), both with the binary `flow_linabortA_20261207` (md5
+21a89837..., opm-simulators dfe494fdd on Dune 2.11.0, opm-common f1caa59f, opm-grid c948fced, OpenBLAS; the
+commits `setup_bench_env.sh` pins), the decks at 4c41a05 and the models in `neural_models/lodo/`:
+
+| Folder | Launch | Default runs per deck | Runs | Time | Scripts |
+|---|---|---|---|---|---|
+| `records_cno-0008/unpinned_20261207/` | `mpirun --bind-to none` | 1 | 207 | 7 Dec 20:56 - 8 Dec 05:39 | 4587a31 (same launch and runs as this commit with `PIN=0 DEFAULT_RUNS=1`) |
+| `records_cno-0008/pinned_20261208/` | `--map-by ppr:8:numa:PE=2 --bind-to core`, `OMP_PLACES=cores OMP_PROC_BIND=close` | 3 | 225 | 8 Dec 05:40 - 14:43 | this commit |
+
+Each folder holds what the run left in its `OUT` (`TALLY.md`, `summary.txt`, `jobs.txt`, `jobs_done.txt`,
+`queue.log`, `launch.txt`), the runner's log (`campaign_*.out`) and per run `run_info.txt` (deck, binary
+and md5, launch, models), `env.txt` (every `OPM_`/`OMP_` setting), `exit_code`, `max_flow_procs` and, pinned,
+`bindings.txt` (mpirun's binding report). The Flow output itself (210 GB) is not in git. All 432 runs
+exited 0; the 207 runs in both folders have the same iteration counts.
+
+To repeat them (`FLOW_LOCK` was only used to share the machine with another queue):
+
+```
+./setup_bench_env.sh                                    # repository root, this branch
+cd paper/lodo_20261204
+nohup ./run_lodo_seven.sh > seven_pinned.out 2>&1 &     # pinned, 3 defaults -> runs_lodo_pinned_<host>
+PIN=0 DEFAULT_RUNS=1 nohup ./run_lodo_seven.sh > seven.out 2>&1 &   # unpinned set-up of 7 Dec -> runs_lodo_<host>
+records_cno-0008/compare_counts.sh records_cno-0008/pinned_20261208/summary.txt runs_lodo_pinned_$(hostname -s)/summary.txt
+```
+
+The two runs need the machine to themselves and one after the other (about 9 h each). Iteration counts
+(Newton, linear, give-ups, failed attempts, AMG picks changed, solves ended) are what must repeat:
+`compare_counts.sh` lists every run whose counts differ. They depend on the build, not on the launch: the
+BLAS changes them (ATLAS instead of OpenBLAS: SPE10 MOD02-01's default takes 319 Newton iterations, not
+313), so `setup_bench_env.sh` links OpenBLAS where the generic BLAS is OpenBLAS and names the BLAS in
+`build/BUILD_COMMITS.txt`; another compiler can change them too. Wall times belong to the machine: compare
+changes against a default of the same machine and launch, never pinned with unpinned walls.

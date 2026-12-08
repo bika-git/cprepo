@@ -1,0 +1,225 @@
+spe9 default 0
+spe9 default 1
+spe9 default 2
+spe9 amg_norule 0 noSPE9
+spe9 pair 0 noSPE9
+spe9 pair_norule 0 noSPE9
+spe9 amg_norule 0 all5
+spe9 pair 0 all5
+spe9 pair_norule 0 all5
+spe9 amg_norule 1 noSPE9
+spe9 pair 1 noSPE9
+spe9 pair_norule 1 noSPE9
+spe9 amg_norule 1 all5
+spe9 pair 1 all5
+spe9 pair_norule 1 all5
+spe9 amg_norule 2 noSPE9
+spe9 pair 2 noSPE9
+spe9 pair_norule 2 noSPE9
+spe9 amg_norule 2 all5
+spe9 pair 2 all5
+spe9 pair_norule 2 all5
+spe10mod01 default 0
+spe10mod01 default 1
+spe10mod01 default 2
+spe10mod01 amg_norule 0 all5
+spe10mod01 pair 0 all5
+spe10mod01 pair_norule 0 all5
+spe10mod01 amg_norule 1 all5
+spe10mod01 pair 1 all5
+spe10mod01 pair_norule 1 all5
+spe10mod01 amg_norule 2 all5
+spe10mod01 pair 2 all5
+spe10mod01 pair_norule 2 all5
+norne_msw default 0
+norne_msw default 1
+norne_msw default 2
+norne_msw amg 0 all5
+norne_msw amg_norule 0 all5
+norne_msw abort 0 all5
+norne_msw abort_sw 0 all5
+norne_msw pair 0 all5
+norne_msw pair_sw 0 all5
+norne_msw pair_norule 0 all5
+norne_msw amg 1 all5
+norne_msw amg_norule 1 all5
+norne_msw abort 1 all5
+norne_msw abort_sw 1 all5
+norne_msw pair 1 all5
+norne_msw pair_sw 1 all5
+norne_msw pair_norule 1 all5
+norne_msw amg 2 all5
+norne_msw amg_norule 2 all5
+norne_msw abort 2 all5
+norne_msw abort_sw 2 all5
+norne_msw pair 2 all5
+norne_msw pair_sw 2 all5
+norne_msw pair_norule 2 all5
+norne default 0
+norne default 1
+norne default 2
+norne amg_norule 0 noNORNE
+norne pair 0 noNORNE
+norne pair_norule 0 noNORNE
+norne amg_norule 0 all5
+norne pair 0 all5
+norne pair_norule 0 all5
+norne amg_norule 1 noNORNE
+norne pair 1 noNORNE
+norne pair_norule 1 noNORNE
+norne amg_norule 1 all5
+norne pair 1 all5
+norne pair_norule 1 all5
+norne amg_norule 2 noNORNE
+norne pair 2 noNORNE
+norne pair_norule 2 noNORNE
+norne amg_norule 2 all5
+norne pair 2 all5
+norne pair_norule 2 all5
+smeaheia default 0
+smeaheia default 1
+smeaheia default 2
+smeaheia amg_norule 0 noSMEAHEIA
+smeaheia pair 0 noSMEAHEIA
+smeaheia pair_norule 0 noSMEAHEIA
+smeaheia amg_norule 0 all5
+smeaheia pair 0 all5
+smeaheia pair_norule 0 all5
+smeaheia amg_norule 1 noSMEAHEIA
+smeaheia pair 1 noSMEAHEIA
+smeaheia pair_norule 1 noSMEAHEIA
+smeaheia amg_norule 1 all5
+smeaheia pair 1 all5
+smeaheia pair_norule 1 all5
+smeaheia amg_norule 2 noSMEAHEIA
+smeaheia pair 2 noSMEAHEIA
+smeaheia pair_norule 2 noSMEAHEIA
+smeaheia amg_norule 2 all5
+smeaheia pair 2 all5
+smeaheia pair_norule 2 all5
+spe11a default 0
+spe11a default 1
+spe11a default 2
+spe11a amg 0 noSPE11A
+spe11a amg_norule 0 noSPE11A
+spe11a abort 0 noSPE11A
+spe11a abort_sw 0 noSPE11A
+spe11a pair 0 noSPE11A
+spe11a pair_sw 0 noSPE11A
+spe11a pair_norule 0 noSPE11A
+spe11a amg 0 all5
+spe11a amg_norule 0 all5
+spe11a abort 0 all5
+spe11a abort_sw 0 all5
+spe11a pair 0 all5
+spe11a pair_sw 0 all5
+spe11a pair_norule 0 all5
+spe11a amg 1 noSPE11A
+spe11a amg_norule 1 noSPE11A
+spe11a abort 1 noSPE11A
+spe11a abort_sw 1 noSPE11A
+spe11a pair 1 noSPE11A
+spe11a pair_sw 1 noSPE11A
+spe11a pair_norule 1 noSPE11A
+spe11a amg 1 all5
+spe11a amg_norule 1 all5
+spe11a abort 1 all5
+spe11a abort_sw 1 all5
+spe11a pair 1 all5
+spe11a pair_sw 1 all5
+spe11a pair_norule 1 all5
+spe11a amg 2 noSPE11A
+spe11a amg_norule 2 noSPE11A
+spe11a abort 2 noSPE11A
+spe11a abort_sw 2 noSPE11A
+spe11a pair 2 noSPE11A
+spe11a pair_sw 2 noSPE11A
+spe11a pair_norule 2 noSPE11A
+spe11a amg 2 all5
+spe11a amg_norule 2 all5
+spe11a abort 2 all5
+spe11a abort_sw 2 all5
+spe11a pair 2 all5
+spe11a pair_sw 2 all5
+spe11a pair_norule 2 all5
+spe10mod02 default 0
+spe10mod02 default 1
+spe10mod02 default 2
+spe10mod02 amg 0 all5
+spe10mod02 amg_norule 0 all5
+spe10mod02 abort 0 all5
+spe10mod02 abort_sw 0 all5
+spe10mod02 pair 0 all5
+spe10mod02 pair_sw 0 all5
+spe10mod02 pair_norule 0 all5
+spe10mod02 amg 1 all5
+spe10mod02 amg_norule 1 all5
+spe10mod02 abort 1 all5
+spe10mod02 abort_sw 1 all5
+spe10mod02 pair 1 all5
+spe10mod02 pair_sw 1 all5
+spe10mod02 pair_norule 1 all5
+spe10mod02 amg 2 all5
+spe10mod02 amg_norule 2 all5
+spe10mod02 abort 2 all5
+spe10mod02 abort_sw 2 all5
+spe10mod02 pair 2 all5
+spe10mod02 pair_sw 2 all5
+spe10mod02 pair_norule 2 all5
+spe11b default 0
+spe11b default 1
+spe11b default 2
+spe11b amg 0 noSPE11B
+spe11b amg_norule 0 noSPE11B
+spe11b abort 0 noSPE11B
+spe11b abort_sw 0 noSPE11B
+spe11b pair 0 noSPE11B
+spe11b pair_sw 0 noSPE11B
+spe11b pair_norule 0 noSPE11B
+spe11b amg 0 all5
+spe11b amg_norule 0 all5
+spe11b abort 0 all5
+spe11b abort_sw 0 all5
+spe11b pair 0 all5
+spe11b pair_sw 0 all5
+spe11b pair_norule 0 all5
+spe11b amg 1 noSPE11B
+spe11b amg_norule 1 noSPE11B
+spe11b abort 1 noSPE11B
+spe11b abort_sw 1 noSPE11B
+spe11b pair 1 noSPE11B
+spe11b pair_sw 1 noSPE11B
+spe11b pair_norule 1 noSPE11B
+spe11b amg 1 all5
+spe11b amg_norule 1 all5
+spe11b abort 1 all5
+spe11b abort_sw 1 all5
+spe11b pair 1 all5
+spe11b pair_sw 1 all5
+spe11b pair_norule 1 all5
+spe11b amg 2 noSPE11B
+spe11b amg_norule 2 noSPE11B
+spe11b abort 2 noSPE11B
+spe11b abort_sw 2 noSPE11B
+spe11b pair 2 noSPE11B
+spe11b pair_sw 2 noSPE11B
+spe11b pair_norule 2 noSPE11B
+spe11b amg 2 all5
+spe11b amg_norule 2 all5
+spe11b abort 2 all5
+spe11b abort_sw 2 all5
+spe11b pair 2 all5
+spe11b pair_sw 2 all5
+spe11b pair_norule 2 all5
+sleipner default 0
+sleipner default 1
+sleipner default 2
+sleipner amg_norule 0 all5
+sleipner pair 0 all5
+sleipner pair_norule 0 all5
+sleipner amg_norule 1 all5
+sleipner pair 1 all5
+sleipner pair_norule 1 all5
+sleipner amg_norule 2 all5
+sleipner pair 2 all5
+sleipner pair_norule 2 all5
