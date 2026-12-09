@@ -217,3 +217,12 @@ Checked 8 Dec on cno-0008: the archive unpacked into an empty folder, the traini
 dfe494fdd (`git archive`), `train.sh` (3 min) and `train_linabort.sh` (5 min) rebuilt all 54 models of
 `neural_models/lodo/` byte for byte (model and `.meta` files; numpy 1.26.4, Python 3.12.3); their file
 lists matched the 4 Dec training's except for the one left-out test run.
+
+### A further pair of 9 Dec (`selector/`)
+
+Neural AMG model with a learned fallback (`amg/learned_reliability_<set>`: the Seed 0 model where the linear
+system looks like a training deck, else the tuned setting or Flow's default) + three-of-three neural abort
+model (`abort/cnv_lodo_<set>_unanimous`: gives up only when all three seed models agree). The models are in
+`neural_models/lodo/`; `selector/` has the README, the two scripts that rebuild the files byte for byte,
+the training inputs and the checksums. These files are not in the model folders' `md5.txt`, which list
+what `train.sh` builds.
