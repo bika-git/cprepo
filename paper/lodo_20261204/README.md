@@ -234,3 +234,36 @@ not in the model folders' `md5.txt`, which list what `train.sh` builds.
 `run_revised_selector.sh` runs `sel_3of3` alone (11 runs, about 26 min, output folder
 `runs_revised_selector_<host>`) and writes the selector table with that column from the new runs and the
 other columns as recorded on cno-0008 (`selector/recorded_cno-0008_20261209.csv`).
+
+From the repository root, run the benchmark or print the recorded table:
+
+```bash
+cd paper/lodo_20261204
+./run_revised_selector.sh            # Run Revised + 3/3 and write SELECTOR_TABLE.md
+./run_lodo_selector.sh               # Run all arms and write TALLY.md and SELECTOR_TABLE.md
+python3 selector/table.py --recorded # Print the saved selector table
+```
+
+Prefix either shell runner with `DRY_RUN=1` to print its run plan. See the
+[selector setup instructions](selector/README.md) for the Flow build, decks,
+and launch settings.
+
+### Neural choice startup experiment
+
+From `paper/lodo_20261204`, regenerate `full_deck_choices.csv` using the saved
+decisions and full deck timings:
+
+```bash
+python3 neural_choice/reproduce.py --score /tmp/neural-choice
+```
+
+For a fresh checkout, install NumPy 1.26.4 and SciPy 1.11.4 in a Python 3.12
+environment. To refit the model from the archived timings, run:
+
+```bash
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python3 neural_choice/reproduce.py /tmp/neural-choice
+```
+
+Both commands use archived data and require only Python and its dependencies.
+The [Neural choice README](neural_choice/README.md) documents the saved weights
+and the inputs used to reproduce the tally.
