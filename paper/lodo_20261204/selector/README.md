@@ -3,6 +3,25 @@
 Three further arms of the leave-one-deck-out benchmark, their model files, the scripts that rebuild those
 files byte for byte, and the table that compares them.
 
+## Set up a machine (once)
+
+Needs cmake, make, MPI (OpenMPI or MPICH), Python 3 and git (`setup_bench_env.sh` lists the rest).
+
+```bash
+git clone -b lodo-7arms https://github.com/bika-git/cprepo.git
+cd cprepo
+bash setup_bench_env.sh                # builds build/opm-simulators/bin/flow at the pinned commits, checks out
+                                       # decks/ (unpacks Sleipner's grid); incremental on a rerun
+cd paper/lodo_20261204
+DRY_RUN=1 ./run_revised_selector.sh    # checks flow, decks, models and the launch; prints the 11 planned runs
+```
+
+The launch is pinned (`PIN=1`): 32 ranks x 2 threads, spread evenly over the NUMA nodes
+(`--map-by ppr:<ranks per node>:numa:PE=2 --bind-to core`). If the ranks do not divide over the machine's
+NUMA nodes, or do not fit their cores, the scripts stop with a message: set `NPROCS`, `THREADS`, `MPI_ARGS`,
+or `PIN=0` (unpinned). Iteration counts depend on the build (the BLAS, the compiler), not on the launch;
+`build/BUILD_COMMITS.txt` names the BLAS that was linked. A pinned run needs the machine to itself.
+
 ## Run it
 
 ```bash
