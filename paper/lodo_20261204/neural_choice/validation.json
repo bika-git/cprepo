@@ -1,0 +1,82 @@
+{
+  "linear": {
+    "all5": {
+      "training_decks": [
+        "norne",
+        "smeaheia",
+        "spe9"
+      ],
+      "penalty": 1.0,
+      "validation_abs_log_error": 0.01891528061936473,
+      "validation_underestimation": 0.028563435573043333,
+      "benchmark_repeat_spread": 0.0,
+      "margin": 0.028563435573043333
+    },
+    "noSPE11A": {
+      "training_decks": [
+        "norne",
+        "smeaheia",
+        "spe11b",
+        "spe9"
+      ],
+      "penalty": 1.0,
+      "validation_abs_log_error": 0.03463276468092149,
+      "validation_underestimation": 0.03664103960058409,
+      "benchmark_repeat_spread": 0.013812557736890775,
+      "margin": 0.05045359733747486
+    },
+    "noSPE11B": {
+      "training_decks": [
+        "norne",
+        "smeaheia",
+        "spe11a",
+        "spe9"
+      ],
+      "penalty": 0.1,
+      "validation_abs_log_error": 0.009564380351779193,
+      "validation_underestimation": 0.01676710409968552,
+      "benchmark_repeat_spread": 0.0,
+      "margin": 0.01676710409968552
+    }
+  },
+  "neural": {
+    "all5": {
+      "training_decks": [
+        "norne",
+        "smeaheia",
+        "spe9"
+      ],
+      "penalty": 0.1,
+      "validation_abs_log_error": 0.013483799531306843,
+      "validation_underestimation": 0.020799139585892246,
+      "benchmark_repeat_spread": 0.0,
+      "margin": 0.020799139585892246
+    },
+    "noSPE11A": {
+      "training_decks": [
+        "norne",
+        "smeaheia",
+        "spe11b",
+        "spe9"
+      ],
+      "penalty": 0.1,
+      "validation_abs_log_error": 0.035568724692744844,
+      "validation_underestimation": 0.03676884777823455,
+      "benchmark_repeat_spread": 0.013812557736890775,
+      "margin": 0.05058140551512532
+    },
+    "noSPE11B": {
+      "training_decks": [
+        "norne",
+        "smeaheia",
+        "spe11a",
+        "spe9"
+      ],
+      "penalty": 0.01,
+      "validation_abs_log_error": 0.018018999999123236,
+      "validation_underestimation": 0.0443688049998891,
+      "benchmark_repeat_spread": 0.0,
+      "margin": 0.0443688049998891
+    }
+  }
+}

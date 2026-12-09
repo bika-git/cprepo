@@ -1,0 +1,2 @@
+run,deck,fold,arm,repeat,started,first_rebuild,wall_s,setup_s,sim_s,assembly_s,linear_solve_s,linear_setup_s,prepost_s,linearizations,newton,linear,timesteps,setup_plus_sim_s,assembly_ms_per_linearization,other_load_before_cores,other_load_mean_cores,other_load_max_cores,load_samples,node_free_mb_before
+revised_1,spe11b,all5,revised,1,2026-12-09 20:41:29,1.3/300,142.51,1.89,139.47,21.15,80.92,19.1,6.65,4702,3487,18823,1290,141.36,4.4981,0.38,0.42,1.26,26,26284 144200 97158 59936
