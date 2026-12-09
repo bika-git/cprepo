@@ -35,6 +35,15 @@
 #   pair_norule  that AMG model + abort from the first step                    (neural-amg-norule+abort)
 # act from the first step, so they run on every deck: 84 more model runs (198 in all), about 3 h more (Sleipner about 1 h of it).
 # Five and seven arms share the output folder: a run of one reuses the finished runs of the other.
+# The single-model arms of run_lodo_selector.sh (9 Dec; selector/README.md),
+#   tuned_3of3   the tuned AMG setting (damping 1.3, coarsen target 1200) + three-of-three neural abort model
+#   guard_3of3   grid-size guard + three-of-three abort model
+#   sel_3of3     neural AMG model with a learned fallback ("revised selector") + three-of-three abort model
+# have one model file per set and no seeds: one run per deck and set, on every deck, for the sets whose AMG
+# model file exists (guard_3of3 and sel_3of3: all5, and the hold-out sets of SPE11A and SPE11B).  36 more
+# runs, about 1 h 25 min (Sleipner 35 min of it).  With one of them in ARMS, selector/table.py writes
+# OUT/SELECTOR_TABLE.md at the end.  run_revised_selector.sh runs sel_3of3 alone, without default runs
+# (11 runs, about 26 min), and keeps the other columns of that table as recorded.
 #
 # Usage:
 #   ./run_lodo_five.sh                                  all nine decks
@@ -46,7 +55,7 @@
 # Environment: FLOW (flow binary), DECKS (decks folder), NPROCS (MPI ranks, 32), THREADS (threads per
 # rank, 2), PIN (1 = pinned launch, default; 0 = --bind-to none), MPI_ARGS (mpirun flags, replace the
 # launch PIN chooses), SEEDS ("0 1 2"), ARMS (a subset of "amg abort abort_sw pair pair_sw"; the other
-# arms of run_lodo.sh also work), DEFAULT_RUNS (3),
+# arms of run_lodo.sh also work; the single-model arms ignore SEEDS), DEFAULT_RUNS (3; 0 = none),
 # OUT (output folder, default runs_lodo_pinned_<host> here; unpinned: runs_lodo_<host>, or
 # runs_five_<host> if only that one exists from a run before 7 Dec 21:30; kept out of git), FLOW_LOCK (a lock file held
 # during each run, for sharing the machine with other queues).
@@ -80,6 +89,12 @@ export FLOW DECKS=$D NPROCS=${NPROCS:-32} THREADS=${THREADS:-2} FLOW_LOCK=${FLOW
 export RUNS_DIR=$OUT/runs JOBS_FILE=$OUT/jobs.txt JOBS_DONE=$OUT/jobs_done.txt TALLY=$OUT/TALLY.md QUEUE_LOG=$OUT/queue.log
 # Arms that act only after the run's first linear-solver failure (= Flow's default on a deck without one).
 WAITING="amg abort_sw pair_sw"
+# Arms with one model file per set and no seeds; the other arms of ARMS run per seed.
+SINGLE_ALL="tuned_3of3 guard_3of3 sel_3of3"
+SINGLE=; SEEDED=
+for a in $ARMS; do
+    if [[ " $SINGLE_ALL " == *" $a "* ]]; then SINGLE+="${SINGLE:+ }$a"; else SEEDED+="${SEEDED:+ }$a"; fi
+done
 # Decks whose Flow default had linear-solver failures on the machine of the paper; used only to plan a
 # deck whose default run has not finished (dry run, or a failed default run).
 KNOWN_FAIL="spe11a spe11b spe10mod02 norne_msw"
@@ -114,7 +129,8 @@ binary_knows() {   # the flow binary, or an OPM library it links, holds the text
 # ---- checks before the first run
 [[ -x "$FLOW" ]] || die "flow binary not found: $FLOW (run setup_bench_env.sh, or set FLOW)"
 for a in $ARMS; do
-    case "$a" in amg|amg_norule|abort|abort_sw|pair|pair_sw|pair_norule|la|pair_la) ;; *) die "unknown arm $a" ;; esac
+    case "$a" in amg|amg_norule|abort|abort_sw|pair|pair_sw|pair_norule|la|pair_la|tuned_3of3|guard_3of3|sel_3of3) ;;
+                 *) die "unknown arm $a" ;; esac
 done
 if [[ " $ARMS " == *_sw* ]] && ! binary_knows OPM_CPR_ABORT_AFTER_FAILURE; then
     die "the -waits arms (abort_sw, pair_sw) need OPM_CPR_ABORT_AFTER_FAILURE, which $FLOW does not know (opm-simulators before ce00bf81e?)"
@@ -142,14 +158,27 @@ fi
 M=$R/neural_models/lodo
 for d in $DECK_LIST; do
     for s in $(held_set "$d") all5; do
-        for i in $SEEDS; do
+        for i in $([[ -n "$SEEDED" ]] && echo "$SEEDS"); do
             for f in "$M/amg/5in_lodo_${s}_p$((i + 1)).model" "$M/abort/cnv_lodo_${s}_s$i.model" \
                      $([[ " $ARMS " == *" la "* || " $ARMS " == *" pair_la "* ]] && echo "$M/linabort/lin_lodo_${s}_s$i.model"); do
                 [[ -s "$f" && -s "$f.meta" ]] || die "model missing: $f"
             done
         done
+        if [[ -n "$SINGLE" ]]; then
+            f=$M/abort/cnv_lodo_${s}_unanimous.model
+            [[ -s "$f" && -s "$f.meta" ]] || die "model missing: $f"
+        fi
     done
 done
+for a in $SINGLE; do   # every single-model arm has its all5 model; hold-out models where they exist
+    f=$("$W/run_lodo.sh" __one_model__ "$a" all5)
+    [[ -s "$f" && -s "$f.meta" ]] || die "model missing: $f"
+done
+single_has() {   # single_has <arm> <set>: the arm's AMG model file of the set exists
+    local f
+    f=$("$W/run_lodo.sh" __one_model__ "$1" "$2")
+    [[ -s "$f" && -s "$f.meta" ]]
+}
 
 # ---- launch: one per output folder
 LAUNCH=$("$W/run_lodo.sh" __launch__) || die "no launch for this machine (see the message above)"
@@ -182,18 +211,23 @@ for d in $DECK_LIST; do
     if (( lf < 0 )); then
         if [[ " $KNOWN_FAIL " == *" $d "* ]]; then lf=1; how="planned from the machine of the paper: default with linear-solver failures"
         else lf=0; fi
-        (( DRY_RUN == 1 )) || log "WARNING: $d: Flow's default run did not finish; planned as on the machine of the paper"
+        (( DRY_RUN == 1 )) || [[ -z "$SEEDED" ]] ||
+            log "WARNING: $d: Flow's default run did not finish; planned as on the machine of the paper"
     fi
     sets="$(held_set "$d") all5"
-    if (( lf > 0 )); then
-        arms=$ARMS
+    if [[ -z "$SEEDED" ]]; then   # single-model arms only: they act from the first step on every deck
+        arms=
+        log "$d: arms $SINGLE"
+    elif (( lf > 0 )); then
+        arms=$SEEDED
         log "$d: $how: arms $arms"
     else
         arms=
-        for a in $ARMS; do [[ " $WAITING abort " == *" $a "* ]] || arms+="${arms:+ }$a"; done
+        for a in $SEEDED; do [[ " $WAITING abort " == *" $a "* ]] || arms+="${arms:+ }$a"; done
         log "$d: Flow's default has no linear-solver failure: arms ${arms:-none} (amg, abort_sw, pair_sw = default; abort only where pair has a linear-solver failure)"
     fi
     for i in $SEEDS; do for s in $sets; do for a in $arms; do plan "$d" "$a" "$i" "$s"; done; done; done
+    for s in $sets; do for a in $SINGLE; do if single_has "$a" "$s"; then plan "$d" "$a" 0 "$s"; fi; done; done
     for i in $SEEDS; do
         for s in $sets; do
             for a in $arms; do
@@ -208,8 +242,17 @@ for d in $DECK_LIST; do
             done
         done
     done
+    for s in $sets; do   # the single-model arms: one run per set, where the arm has a model of the set
+        for a in $SINGLE; do
+            if single_has "$a" "$s"; then job "$d" "$a" 0 "$s"; fi
+        done
+    done
 done
 (( DRY_RUN == 1 )) && { echo "planned runs: $(grep -c . "$JOBS_FILE") (list: $JOBS_FILE)"; exit 0; }
 "$W/run_lodo.sh" summary >"$OUT/summary.txt"
 python3 "$W/live_tally.py" || true
+if [[ -n "$SINGLE" ]]; then
+    python3 "$W/selector/table.py" "$OUT" >"$OUT/SELECTOR_TABLE.md.new" && mv "$OUT/SELECTOR_TABLE.md.new" "$OUT/SELECTOR_TABLE.md" &&
+        log "selector table: $OUT/SELECTOR_TABLE.md"
+fi
 log "done: $(grep -c . "$JOBS_DONE") runs; tally $TALLY, one line per run $OUT/summary.txt"

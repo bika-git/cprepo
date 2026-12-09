@@ -218,11 +218,19 @@ dfe494fdd (`git archive`), `train.sh` (3 min) and `train_linabort.sh` (5 min) re
 `neural_models/lodo/` byte for byte (model and `.meta` files; numpy 1.26.4, Python 3.12.3); their file
 lists matched the 4 Dec training's except for the one left-out test run.
 
-### A further pair of 9 Dec (`selector/`)
+### Single-model arms and the selector table of 9 Dec (`run_lodo_selector.sh`, `run_revised_selector.sh`, `selector/`)
 
-Neural AMG model with a learned fallback (`amg/learned_reliability_<set>`: the Seed 0 model where the linear
-system looks like a training deck, else the tuned setting or Flow's default) + three-of-three neural abort
-model (`abort/cnv_lodo_<set>_unanimous`: gives up only when all three seed models agree). The models are in
-`neural_models/lodo/`; `selector/` has the README, the two scripts that rebuild the files byte for byte,
-the training inputs and the checksums. These files are not in the model folders' `md5.txt`, which list
-what `train.sh` builds.
+`run_lodo_selector.sh` = `run_lodo_seven.sh` plus three arms that have one AMG model file per set and no
+seeds, each with the three-of-three neural abort model (`abort/cnv_lodo_<set>_unanimous`: gives up only
+when all three seed models agree): `tuned_3of3` (the tuned AMG setting, damping 1.3 and coarsen target
+1200), `guard_3of3` (grid-size guard, `amg/guarded_seed0_<set>`) and `sel_3of3` (neural AMG model with a
+learned fallback, the "revised selector", `amg/learned_reliability_<set>`). Same output folder as the five-
+and seven-arm scripts: 36 more runs, about 1 h 25 min. `TALLY.md` gets three more columns and
+`SELECTOR_TABLE.md` holds the selector table (Flow's default, the three arms, the quickest seed of the pair
+arms; per deck, seen and unseen). `selector/README.md` has the recorded table of 9 Dec, the models, and the
+scripts that rebuild the model files byte for byte with their inputs and checksums. These model files are
+not in the model folders' `md5.txt`, which list what `train.sh` builds.
+
+`run_revised_selector.sh` runs `sel_3of3` alone (11 runs, about 26 min, output folder
+`runs_revised_selector_<host>`) and writes the selector table with that column from the new runs and the
+other columns as recorded on cno-0008 (`selector/recorded_cno-0008_20261209.csv`).

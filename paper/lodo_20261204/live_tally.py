@@ -51,7 +51,15 @@ HEAD = {"amg": "AMG alone", "amg_norule": "AMG no rule", "abort": "abort alone, 
         "abort_sw": "abort alone, waits", "pair": "AMG + abort, from start", "pair_sw": "AMG + abort, waits",
         "pair_norule": "AMG no rule + abort", "la": "linear-solve abort alone",
         "pair_la": "AMG + abort + linear-solve abort"}
-ARM_KEYS = "|".join(sorted((a for a, _ in ARMS), key=len, reverse=True))
+# single-model arms (9 Dec; selector/README.md): one AMG model file per set, no seeds, one run (as seed 0),
+# each with the three-of-three neural abort model of the set.  Shown only when such a run exists.
+SINGLE = [("tuned_3of3", "tuned AMG setting (damping 1.3, coarsen target 1200) + three-of-three abort"),
+          ("guard_3of3", "grid-size guard + three-of-three abort"),
+          ("sel_3of3", "AMG model with a learned fallback (revised selector) + three-of-three abort")]
+HEAD.update({"tuned_3of3": "tuned + 3/3", "guard_3of3": "grid-size guard + 3/3",
+             "sel_3of3": "revised selector + 3/3"})
+SINGLE_KEYS = {a for a, _ in SINGLE}
+ARM_KEYS = "|".join(sorted((a for a, _ in ARMS + SINGLE), key=len, reverse=True))
 DECK_KEYS = "|".join(d for d, _, _ in DECKS)
 # Decks whose Flow default has linear-solver failures.  On the others, arms that only act after the
 # run's first linear-solver failure repeat Flow's default, and abort repeats pair (the AMG model never
@@ -182,12 +190,18 @@ def has_failures(deck):
     return base["linfail"] > 0 if base else deck in FAIL_DECKS
 
 
+def single_arms():
+    """The single-model arms that have a run folder."""
+    return [a for a in SINGLE if glob.glob(os.path.join(R, f"*_{a[0]}_s0_*"))]
+
+
 def arms_of(deck):
-    return ARMS if has_failures(deck) else [a for a in ARMS if a[0] not in COPY]
+    return (ARMS if has_failures(deck) else [a for a in ARMS if a[0] not in COPY]) + single_arms()
 
 
 def seeds(deck, arm, s):
-    return [read_run(os.path.join(R, f"{deck}_{arm}_s{k}_{s}")) for k in range(3)]
+    """The runs of an arm: one per seed; a single-model arm has one run."""
+    return [read_run(os.path.join(R, f"{deck}_{arm}_s{k}_{s}")) for k in range(1 if arm in SINGLE_KEYS else 3)]
 
 
 def reached(d):
@@ -254,7 +268,11 @@ def main():
             "Arms (the nine of `bench_neural_cpr.sh`): " + "; ".join(f"`{a}` = {t}" for a, t in ARMS) + ". "
             "On decks whose Flow default has no linear-solver failure (SPE9, SPE10 MOD01-01, Norne, Smeaheia, "
             "Sleipner) `amg`, `abort_sw` and `pair_sw` repeat Flow's default by construction and `abort` repeats "
-            "`pair`, so they are not run there.", "",
+            "`pair`, so they are not run there."
+            + (" Single-model arms (one AMG model file per set, no seeds, one run, acting from the first step; "
+               "`selector/README.md`): " + "; ".join(f"`{a}` = {t}" for a, t in single_arms())
+               + ". The grid-size guard and the AMG model with a learned fallback have hold-out models for "
+               "SPE11A and SPE11B only." if single_arms() else ""), "",
             f"Launch: mpirun {LAUNCH} ({'pinned: every rank on cores of its own, NUMA-locally' if 'bind-to core' in LAUNCH else 'not pinned'}). "
             f"Wall = setup + simulation, {NP} ranks. Wall swings by a few per cent between identical "
             "runs (SPE11B: 4.8 s RMS); Newton and linear counts are exact. Changes are against Flow's default "
@@ -265,19 +283,19 @@ def main():
     out += ["## Overview: change of the mean wall over the finished seeds (of the Newton iterations)", "",
             "\"=\" = same iterations as the default, the models never acted (wall difference = noise). "
             "\"n/3\" = seeds finished. Bold = the quickest of the row.", "",
-            "| Deck | Models | Flow's default | " + " | ".join(HEAD[a] for a, _ in ARMS) + " |",
-            "|---|---|---" + "|---" * len(ARMS) + "|"]
+            "| Deck | Models | Flow's default | " + " | ".join(HEAD[a] for a, _ in ARMS + single_arms()) + " |",
+            "|---|---|---" + "|---" * len(ARMS + single_arms()) + "|"]
     for deck, name, held in DECKS:
         base = default_of(deck)
         for s, label in model_rows(name, held):
             cells, walls = [], []
-            for arm, _ in ARMS:
+            for arm, _ in ARMS + single_arms():
                 if not has_failures(deck) and arm in COPY:
                     cells.append(COPY[arm].split(" (")[0])
                     walls.append(None)
                     continue
                 runs = [r for r in seeds(deck, arm, s) if ok(r) and (r["procs"] or 0) <= NP + 1]
-                part = "" if len(runs) == 3 else f", {len(runs)}/3"
+                part = "" if len(runs) == (1 if arm in SINGLE_KEYS else 3) else f", {len(runs)}/3"
                 if runs and base and all(same(r, base) for r in runs):
                     cells.append(f"={part}")
                     walls.append(None)
@@ -312,7 +330,8 @@ def main():
             "linear iterations, so its wall differs from the default's by noise only. Failed attempts: linear / "
             "Newton, mean over seeds; give-ups = attempts the abort model ended early, mean over seeds; AMG picks "
             "changed = AMG decisions (all seeds) where the AMG model picked other than Flow's default; solves ended = "
-            "linear solves the linear-solve abort model ended, mean over seeds (they count as linear failures).", ""]
+            "linear solves the linear-solve abort model ended, mean over seeds (they count as linear failures)."
+            + (" A single-model arm has one run, shown under Seed 0." if single_arms() else ""), ""]
     for deck, name, held in DECKS:
         base = default_of(deck)
         rows = []
@@ -322,7 +341,7 @@ def main():
                 if all(r is None for r in rs):
                     continue
                 cells = []
-                for r in rs:
+                for r in rs + [None] * (3 - len(rs)):   # a single-model arm: its one run under Seed 0
                     if r is None:
                         cells.append("–")
                     elif ok(r):

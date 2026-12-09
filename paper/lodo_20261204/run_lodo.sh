@@ -32,6 +32,14 @@
 #   pair_la      pair + linear-solve abort model                 (bench neural-amg+abort+linsolve-abort)
 #   lalog        Flow's default with the linear-solve residual log <run dir>/linabort.log (training data
 #                of the linear-solve abort model; must repeat Flow's default); set ignored
+# single-model arms (9 Dec; selector/README.md): one AMG model file per set, no seeds (seed must be 0),
+# acting from the first step, each with the three-of-three neural abort model of the set
+# (abort/cnv_lodo_<set>_unanimous, from the first step):
+#   tuned_3of3   the tuned AMG setting (prolongation damping 1.3, coarsen target 1200) at every rebuild,
+#                amg/tuned_damping13_target1200 (the same file for every set)
+#   guard_3of3   grid-size guard, amg/guarded_seed0_<set>              (sets all5, noSPE11A, noSPE11B)
+#   sel_3of3     neural AMG model with a learned fallback ("revised selector"),
+#                amg/learned_reliability_<set>                         (sets all5, noSPE11A, noSPE11B)
 #
 # Environment: FLOW (flow binary; FLOW_LA for the linear-solve abort arms, default FLOW), DECKS (decks
 # folder), NPROCS (MPI ranks, 32), THREADS (threads per rank, 2), PIN (launch, below), MPI_ARGS (mpirun
@@ -124,13 +132,23 @@ run_dir() {   # run_dir <deck> <arm> <seed> [set]
     else echo "$RUNS_DIR/${1}_${2}_s${3}_${4}"; fi
 }
 
+# The AMG model file of a single-model arm: one_model <arm> <set>
+one_model() {
+    case "$1" in
+        tuned_3of3) echo "$R/neural_models/lodo/amg/tuned_damping13_target1200.model" ;;
+        guard_3of3) echo "$R/neural_models/lodo/amg/guarded_seed0_$2.model" ;;
+        sel_3of3)   echo "$R/neural_models/lodo/amg/learned_reliability_$2.model" ;;
+        *) return 1 ;;
+    esac
+}
+
 # What an arm runs: the AMG model, the abort model, the linear-solve abort model.
 uses_amg()      { [[ "$1" == amg* || "$1" == pair* ]]; }
 uses_abort()    { [[ "$1" == abort* || "$1" == pair* ]]; }
 uses_linabort() { [[ "$1" == la || "$1" == pair_la ]]; }
 
 run() {
-    local deck=$1 arm=$2 seed=$3 set=${4:-} dir amg= abort= linabort= models= status=0 flow=$FLOW
+    local deck=$1 arm=$2 seed=$3 set=${4:-} dir amg= abort= linabort= models= status=0 flow=$FLOW f
     local M=$R/neural_models/lodo
     case "$arm" in
         default) ;;
@@ -150,6 +168,13 @@ run() {
                 [[ -s "$linabort" && -s "$linabort.meta" ]] || { echo "missing $linabort" >&2; return 1; }
                 flow=$FLOW_LA
             fi ;;
+        tuned_3of3|guard_3of3|sel_3of3)
+            [[ -n "$set" ]] || { echo "arm $arm needs a model set" >&2; return 1; }
+            [[ "$seed" == 0 ]] || { echo "arm $arm has one model per set: seed 0 only" >&2; return 1; }
+            amg=$(one_model "$arm" "$set"); abort=$M/abort/cnv_lodo_${set}_unanimous.model; models=" $amg $abort"
+            for f in "$amg" "$abort"; do
+                [[ -s "$f" && -s "$f.meta" ]] || { echo "missing $f" >&2; return 1; }
+            done ;;
         *) echo "unknown arm $arm" >&2; return 1 ;;
     esac
     [[ -x "$flow" ]] || { echo "flow binary not found: $flow (run setup_bench_env.sh, or set FLOW)" >&2; return 1; }
@@ -180,7 +205,7 @@ run() {
     (
         if [[ -n "$amg" ]]; then
             export OPM_NEURAL_CPR_WEIGHTS="$amg" OPM_NEURAL_CPR_ACTIONS=amg OPM_NEURAL_CPR_MIN_GAIN=0.05
-            if [[ "$arm" != *norule ]]; then export OPM_NEURAL_CPR_AMG_AFTER_FAILURE=1; fi
+            if [[ "$arm" != *norule && "$arm" != *_3of3 ]]; then export OPM_NEURAL_CPR_AMG_AFTER_FAILURE=1; fi
         else
             export OPM_NEURAL_CPR_DISABLE=1
         fi
@@ -232,6 +257,7 @@ summary_dir() {
 }
 
 if [[ "${1:-}" == __launch__ ]]; then echo "$LAUNCH"; exit 0; fi   # for run_lodo_five.sh
+if [[ "${1:-}" == __one_model__ ]]; then one_model "$2" "$3"; exit; fi   # for run_lodo_five.sh
 if [[ "${1:-}" == summary ]]; then
     for d in "$RUNS_DIR"/*${2:-}*/; do [[ -d "$d" ]] && summary_dir "${d%/}"; done
     exit 0
