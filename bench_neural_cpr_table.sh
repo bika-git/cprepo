@@ -11,8 +11,9 @@
 #                  (gives up only when all three abort seed models agree); one run
 #   Neural choice  neural AMG model with a learned fallback (revised selector: the Seed 0 model where the
 #                  linear system looks like a training deck, else a fixed setting) + three-of-three abort;
-#                  one run.  The first-rebuild network of 9 Dec ("Neural choice") kept the revised
-#                  selector's own first setting on every deck, so this column runs the revised selector.
+#                  one run.  The first-rebuild network of 9 Dec ("Neural choice"; offline, archived in
+#                  paper/lodo_20261204/neural_choice/) kept the revised selector's own first setting on
+#                  every deck, so this column runs the revised selector.
 # Models: the leave-one-deck-out sets of neural_models/lodo/ (committed).  all5 = trained on Norne, SPE9,
 # SPE11A, SPE11B and Smeaheia; no<DECK> = the same without that deck.  SEEN = all5 on a training deck;
 # UNSEEN = the deck's no<DECK> set; test-only decks (SPE10 MOD01-01, Norne MSW, SPE10 MOD02-01, Sleipner)
