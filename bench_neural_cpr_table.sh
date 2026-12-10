@@ -24,7 +24,8 @@
 #
 # Before: ./setup_bench_env.sh (builds build/opm-simulators/bin/flow, checks out decks/).
 # Usage:
-#   ./bench_neural_cpr_table.sh                                  the eight decks
+#   ./bench_neural_cpr_table.sh                                  the eight decks (125 runs)
+#   DEFAULT_RUNS=1 SEEDS=0 ./bench_neural_cpr_table.sh           quick: every run once (57 runs, about 2 h)
 #   DRY_RUN=1 ./bench_neural_cpr_table.sh                        check everything, print the plan, run nothing
 #   DECK_LIST="spe9 spe11a" ./bench_neural_cpr_table.sh          some decks
 #   nohup ./bench_neural_cpr_table.sh > table.out 2>&1 &         detached

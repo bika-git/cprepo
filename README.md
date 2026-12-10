@@ -23,14 +23,23 @@ attempts early (Flow then cuts the time step, as after any failed attempt).
 git clone -b neural-cpr-paper-v1 https://github.com/bika-git/cprepo.git
 cd cprepo
 ./setup_bench_env.sh                     # once: builds Flow with the neural CPR code, fetches the decks
-DRY_RUN=1 ./bench_neural_cpr_table.sh    # checks Flow, decks, models and the launch; prints the 125 runs
+DRY_RUN=1 ./bench_neural_cpr_table.sh    # checks Flow, decks, models and the launch; prints the plan
+DEFAULT_RUNS=1 SEEDS=0 nohup ./bench_neural_cpr_table.sh > table.out 2>&1 &    # quick table, about 2 h
+```
+
+The quick table runs everything once: one Flow default run per deck, seed 0 of the AMG and abort models,
+57 runs, about 2 h at 32 ranks x 2 threads (Sleipner, about 50 min, runs last). Run to run, the wall time
+of the same run varies by 1-5 %, so with one run per arm smaller differences cannot be told from noise.
+The full table of the paper, three default runs per deck and three seeds (125 runs, about 4 1/2 h, Sleipner
+about 1 3/4 h, about 70 GB of Flow output):
+
+```bash
 nohup ./bench_neural_cpr_table.sh > table.out 2>&1 &
 ```
 
-The table is `tmp/neural_cpr_table_<host>/TABLE.md`. It is rewritten when a run starts and when it ends, so
-it shows the progress, and it is printed at the end. The 125 runs take about 4 1/2 h at 32 ranks x 2
-threads (Sleipner, about 1 3/4 h, runs last) and write about 70 GB of Flow output. A rerun skips the runs
-that are done; a file `STOP` in the output folder ends the queue before the next run.
+Both write `tmp/neural_cpr_table_<host>/TABLE.md`, rewritten when a run starts and when it ends, and printed
+at the end. The full table can follow the quick one in the same folder: the runs that are done are not
+repeated. A file `STOP` in the output folder ends the queue before the next run.
 
 A one-minute check before the long run, on the smallest deck:
 
