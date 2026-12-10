@@ -201,7 +201,7 @@ mkdir -p "$dir"; rm -f "$dir/exit_code" "$dir/max_flow_procs"
 touch "$dir/.running"
 python3 "$BENCH_DIR/table.py" "$OUT" >/dev/null 2>&1 || true   # TABLE.md: name the run
 (   maxn=0
-    while [[ -e "$dir/.running" ]]; do
+    while [[ -e "$dir/.running" ]] && kill -0 $$ 2>/dev/null; do   # (ends with this script, e.g. on Ctrl-C)
         n=$(flow_procs)
         if (( n > maxn )); then maxn=$n; echo "$maxn" >"$dir/max_flow_procs"; fi
         sleep 20

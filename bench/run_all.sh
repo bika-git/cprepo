@@ -19,6 +19,8 @@
 #   OUT           output folder (default tmp/neural_cpr_table_<host>)
 #   DRY_RUN=1     check everything, print the plan, run nothing
 #   PRINT_ALL=1   print the whole TABLE.md at the end, not only the table
+#   VERBOSE=1     also print every run's iterations, failed attempts and AMG picks (default: one
+#                 line per run: status, deck, arm, time)
 #   FLOW, DECKS, MODELS, NPROCS, THREADS, PIN, MPI_ARGS, DECKS_TABLE, FLOW_LOCK, WAIT_QUIET: bench/run_one.sh
 #   and bench/launch.sh
 # In OUT: runs/ (one folder per run), TABLE.md (the table and every run, rewritten when a run starts and
@@ -112,11 +114,77 @@ else
 fi
 
 plan() { grep -qxF "$*" "$JOBS_FILE" || echo "$*" >>"$JOBS_FILE"; }
+N=0 TOTAL=0
+count() { TOTAL=$((TOTAL + 1)); }
+mmss() { printf '%d:%02d' $(($1 / 60)) $(($1 % 60)); }
+wall_of() {   # setup + simulation time of a finished run, from its flow.log
+    awk '/Setup time:/ && s == "" { s = $3 } /Simulation time:/ && t == "" { t = $3 }
+         END { if (t != "") printf "%.1f s", s + t }' "$1/flow.log" 2>/dev/null
+}
+what_of() {   # "deck: <deck>  arm: <arm>" of a run, for the screen
+    local d=$1 a=$2 s=${3:-} i=${4:-} w held
+    case "$a" in
+        default)       w="Flow default, run $(( ${s:-0} + 1 ))" ;;
+        amg)           w="AMG" ;;
+        pure_neural)   w="pure neural" ;;
+        neural_choice) w="neural choice" ;;
+        *)             w=$a ;;
+    esac
+    if [[ "$a" != default ]]; then
+        held=$(deck_field "$d" 3)
+        if [[ "$s" != all5 ]]; then w+=", unseen"
+        elif [[ -n "$held" && "$held" != - ]]; then w+=", seen"
+        else w+=", test-only"; fi
+        if [[ -n "$i" ]]; then w+=", seed $i"; fi
+    fi
+    printf 'deck: %-11s arm: %-28s' "$d" "$w"
+}
+# The screen: one line per run, "[n/total]  <status>  deck: <deck>  arm: <arm>  <time>", the status
+# (starting, waiting, running, done, FAILED) updated in place on a terminal.  The details of each run
+# (iterations, failed attempts, AMG picks) go to queue.log and TABLE.md; VERBOSE=1 prints them here too.
 job() {   # job <deck> <arm> [<set> [<seed>]]: one run (skipped if done)
     if [[ -e "$OUT/STOP" ]]; then log "STOP file: ends before '$*'"; exit 0; fi
+    N=$((N + 1))
     if (( DRY_RUN == 1 )); then echo "  would run: $*"; return; fi
-    log "run: $*"
-    "$BENCH_DIR/run_one.sh" "$@" 2>&1 | tee -a "$QUEUE_LOG"
+    if [[ "${VERBOSE:-0}" == 1 ]]; then
+        log "run: $*"
+        "$BENCH_DIR/run_one.sh" "$@" 2>&1 | tee -a "$QUEUE_LOG"
+        return
+    fi
+    local name dir head what st=0 ticker= over note=
+    name=$("$BENCH_DIR/run_one.sh" __name__ "$@")
+    dir=$RUNS_DIR/$name
+    head=$(printf '[%3d/%d]' "$N" "$TOTAL")
+    what=$(what_of "$@")
+    if [[ -f "$dir/exit_code" && "$(cat "$dir/exit_code")" == 0 ]]; then
+        printf '%s  %-8s %s %s (earlier)\n' "$head" done "$what" "$(wall_of "$dir")"; return
+    fi
+    echo "$(date '+%F %T') run: $*" >>"$QUEUE_LOG"
+    if [[ -t 1 ]]; then   # a terminal: the status updated in place every 5 s
+        (   t0= w0=$SECONDS
+            while kill -0 $$ 2>/dev/null; do   # ends with the queue
+                if [[ -e "$dir/.running" ]]; then
+                    [[ -n "$t0" ]] || t0=$SECONDS
+                    printf '\r%s  %-8s %s %-12s' "$head" running "$what" "$(mmss $((SECONDS - t0)))"
+                elif [[ -n "$t0" ]]; then printf '\r%s  %-8s %s %-12s' "$head" running "$what" ""
+                elif (( SECONDS - w0 < 15 )); then printf '\r%s  %-8s %s %-12s' "$head" starting "$what" ""
+                else printf '\r%s  %-8s %s %-12s' "$head" waiting "$what" "$(mmss $((SECONDS - w0)))"
+                fi
+                sleep 5
+            done ) &
+        ticker=$!
+    else
+        printf '%s  %-8s %s\n' "$head" running "$what"
+    fi
+    "$BENCH_DIR/run_one.sh" "$@" >>"$QUEUE_LOG" 2>&1 || st=$?
+    if [[ -n "$ticker" ]]; then kill "$ticker" 2>/dev/null; wait "$ticker" 2>/dev/null; printf '\r'; fi
+    if (( st == 0 )); then
+        over=$(cat "$dir/max_flow_procs" 2>/dev/null)
+        if [[ -n "$over" ]] && (( over > NPROCS )); then note=" (another Flow run alongside)"; fi
+        printf '%s  %-8s %s %-12s\n' "$head" done "$what" "$(wall_of "$dir")$note"
+    else
+        printf '%s  %-8s %s %s\n' "$head" FAILED "$what" "exit $st, see runs/$name/flow.log"
+    fi
 }
 jobs_of() {   # the runs of a deck, in order: calls "$1" (plan or job) for each
     local fn=$1 d=$2 k i s a
@@ -138,7 +206,8 @@ jobs_of() {   # the runs of a deck, in order: calls "$1" (plan or job) for each
 log "neural CPR table: decks '$DECK_LIST', arms '$ARMS', seeds '$SEEDS', $DEFAULT_RUNS default run$( (( DEFAULT_RUNS == 1 )) || echo s) per deck"
 log "flow $FLOW ($({ md5sum <"$FLOW" || md5 -q <"$FLOW"; } 2>/dev/null | cut -c1-32)), models $MODELS, output $OUT"
 log "launch: $LAUNCH${OMP_PLACES:+, OMP_PLACES=$OMP_PLACES OMP_PROC_BIND=${OMP_PROC_BIND:-}}"
-for d in $DECK_LIST; do jobs_of plan "$d"; done      # the whole plan first: TABLE.md counts against it
+for d in $DECK_LIST; do jobs_of plan "$d"; jobs_of count "$d"; done   # the whole plan first: TABLE.md counts against it
+(( DRY_RUN == 1 )) || log "$TOTAL runs, one line each (details of every run: $QUEUE_LOG; the table: $OUT/TABLE.md)"
 for d in $DECK_LIST; do jobs_of job "$d"; done
 if (( DRY_RUN == 1 )); then
     echo "planned runs: $(grep -c . "$JOBS_FILE")"; rm -f "$JOBS_FILE"; exit 0
