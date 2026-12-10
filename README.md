@@ -1,0 +1,174 @@
+# Neural CPR models for OPM Flow: the table, the models, the training
+
+Two small neural models steer parts of OPM Flow's solver while a simulation runs:
+
+- the **neural AMG model** picks, at each rebuild of the CPR preconditioner, the prolongation damping and
+  the coarsening target of the pressure AMG;
+- the **neural abort model** gives up early on a time-step attempt that is likely to be cut anyway.
+
+This branch holds what is needed to
+
+1. run the table that compares Flow's default with four ways of using the models, on eight decks
+   (`bench_neural_cpr_table.sh`);
+2. try the models on a deck of your own (`compare_neural_cpr.sh`, `run_neural_cpr.sh`);
+3. retrain every model from the recorded Flow runs (`train_neural_cpr.sh`).
+
+Nothing else is needed from other branches of this repository. Convergence tests, tolerances and
+time-step control are Flow's own in every run: the models only choose AMG settings and end time-step
+attempts early (Flow then cuts the time step, as after any failed attempt).
+
+## Quick start
+
+```bash
+git clone -b neural-cpr-table https://github.com/bika-git/cprepo.git
+cd cprepo
+./setup_bench_env.sh                     # once: builds Flow with the neural CPR code, fetches the decks
+DRY_RUN=1 ./bench_neural_cpr_table.sh    # checks Flow, decks, models and the launch; prints the 125 runs
+nohup ./bench_neural_cpr_table.sh > table.out 2>&1 &
+```
+
+The table is `tmp/neural_cpr_table_<host>/TABLE.md`. It is rewritten when a run starts and when it ends, so
+it shows the progress, and it is printed at the end. The 125 runs take about 4 1/2 h at 32 ranks x 2
+threads (Sleipner, about 1 3/4 h, runs last) and write about 70 GB of Flow output. A rerun skips the runs
+that are done; a file `STOP` in the output folder ends the queue before the next run.
+
+A one-minute check before the long run, on the smallest deck:
+
+```bash
+DECK_LIST=spe9 SEEDS=0 DEFAULT_RUNS=1 OUT=tmp/check ./bench_neural_cpr_table.sh
+```
+
+At 32 ranks, with Flow built by `setup_bench_env.sh` on a machine whose BLAS is OpenBLAS, its eight runs
+take these iterations (the "Every run" part of `tmp/check/TABLE.md`):
+
+| Run | Newton | Linear |
+|---|---:|---:|
+| `spe9_default`, `spe9_abort_all5_s0`, `spe9_abort_noSPE9_s0`, `spe9_amg_noSPE9_s0`, `spe9_pure_neural_noSPE9` | 234 | 432 |
+| `spe9_amg_all5_s0`, `spe9_pure_neural_all5`, `spe9_neural_choice_all5` | 234 | 418 |
+
+`setup_bench_env.sh` needs git, cmake, make, MPI (Open MPI or MPICH), Python 3 and the libraries an OPM
+build needs, Zoltan among them (Ubuntu: `libtrilinos-zoltan-dev`; macOS: `brew install trilinos`). It pins
+every module to an exact commit and writes what it built to `build/BUILD_COMMITS.txt`. The run scripts
+need bash and python3 (3.8 or later, standard library only).
+
+## What the table compares
+
+Per deck: Flow's default (the neural code switched off; three runs) and four arms.
+
+| Column | What runs | Runs |
+|---|---|---|
+| Flow default | Flow as it is | 3 |
+| AMG | neural AMG model alone | 3 seeds |
+| abort | neural abort model alone | 3 seeds |
+| Pure neural (Seed 0 + 3/3) | the Seed 0 neural AMG model + the three-of-three neural abort model (gives up only when all three abort seed models agree) | 1 |
+| Neural choice + 3/3 | neural AMG model with a learned fallback (the Seed 0 model where the linear system looks like a training deck, else a fixed setting or Flow's default) + the three-of-three neural abort model | 1 |
+
+A cell is the change of the wall time / the change of the Newton iterations against Flow's default on the
+same machine with the same launch, in per cent. Wall time = Flow's setup time + simulation time.
+
+The models were trained on five decks, and once more with each of the five left out:
+
+| Deck | In the table as | Models used |
+|---|---|---|
+| Norne, SPE9, SPE11A, SPE11B, Smeaheia | **seen** and **UNSEEN** (two rows) | seen: `all5`, trained on all five. UNSEEN: the set trained without the deck (`noNORNE`, ...). |
+| SPE10 MOD01-01, Norne MSW, Sleipner | test-only (one row) | `all5`; the deck is in no training set |
+
+Neural choice has hold-out models for SPE11A and SPE11B only, so it has no unseen row on SPE9, Norne and
+Smeaheia. In all: 24 default runs, 39 AMG, 39 abort, 13 pure neural, 10 Neural choice. `models/README.md`
+lists the model files; the top of `bench/run_one.sh` lists Flow's settings for each arm.
+
+## A deck of your own
+
+Any deck of your own is in no training set: the models (`all5`) are used on it as on an unseen deck.
+
+```bash
+./compare_neural_cpr.sh --deck /path/to/CASE.DATA          # Flow's default and the four arms: 5 runs
+./compare_neural_cpr.sh --deck /path/to/CASE.DATA --seeds "0 1 2" --default-runs 3    # as the table
+./run_neural_cpr.sh --deck /path/to/CASE.DATA              # one run: Neural choice + 3/3
+./run_neural_cpr.sh --deck /path/to/CASE.DATA --arm pure_neural
+```
+
+`compare_neural_cpr.sh` prints the deck's table row and every run with its wall time, iterations, failed
+attempts, give-ups and AMG picks. `--help` lists the options of both (`--np`, `--threads`, `--mpi-args`,
+`--out`, Flow options after `--`). Compare wall times only between runs on an otherwise idle machine.
+
+## Retrain the models
+
+```bash
+./train_neural_cpr.sh        # about 3 minutes on six cores; needs python3 with numpy and scipy, no Flow
+```
+
+It unpacks the recorded Flow output of the training runs (`train/data/`, 14 MB), checks every file against
+its checksum, trains the 18 neural AMG models and the 18 neural abort models, builds the six three-of-three
+abort models and the three AMG models with a learned fallback from them, and compares all 45 with `models/`.
+With numpy 1.26.4 and scipy 1.11.4 (`train/requirements.txt`) they come out byte for byte. With another
+numpy or BLAS library the abort models still do, but the AMG models can come out with other weights; the
+script names the files that differ and by how much. The new models are in `tmp/train_neural_cpr/models`;
+`MODELS=tmp/train_neural_cpr/models ./bench_neural_cpr_table.sh` runs the table with them.
+
+`train/README.md` says which Flow runs the data comes from and what each training step does. Recording
+new training data (new Flow sweeps) is not part of this branch.
+
+## Launch, and other machines
+
+The runs of the paper use 32 MPI ranks x 2 threads, pinned: every rank on cores of its own, the same number
+of ranks on every NUMA node (Open MPI `--map-by ppr:<n>:numa:PE=2 --bind-to core`). That is the default
+where it fits. On another machine the scripts pick a launch that fits and say so before the first run:
+32 ranks unpinned, fewer ranks, or one serial process if there is no mpirun. `NPROCS`, `THREADS`, `PIN` and
+`MPI_ARGS` (or `--np`, `--threads`, `--mpi-args`) override the choice; `bench/launch.sh` has the rules.
+
+- Every arm is compared with Flow's default of the same folder, so a table holds on any machine.
+- Iteration counts depend on the number of ranks (the grid is split differently) and on the BLAS that Flow
+  links (`build/BUILD_COMMITS.txt` names it), not on pinning. They match the runs of the paper at 32 ranks
+  with OpenBLAS.
+- The models were trained on runs at 32 ranks. At another rank count they see other input values and can
+  decide differently: on SPE9 at 4 ranks, Neural choice takes its fallback (Flow's default setting), where
+  at 32 ranks it uses the Seed 0 model.
+- Wall times belong to the machine and the launch. An output folder holds one launch only.
+- A pinned run needs the machine to itself. By default a run waits until no other Flow process runs on the
+  machine (`WAIT_QUIET=0` switches that off), and a run that had company is flagged in `TABLE.md` and left
+  out of the means.
+- Linux and macOS. On macOS the launch is unpinned (Open MPI cannot bind there).
+
+## The files
+
+```
+setup_bench_env.sh          builds Flow with the neural CPR code, fetches the decks
+bench_neural_cpr_table.sh   the table: 125 Flow runs on eight decks
+compare_neural_cpr.sh       Flow's default against the models on a deck of your own
+run_neural_cpr.sh           one Flow run with the models on a deck of your own
+train_neural_cpr.sh         retrains every model and compares it with models/
+bench/
+  decks.txt                 the decks of the table
+  run_all.sh                the queue: plans the runs and runs them one after the other
+  run_one.sh                one Flow run: the arms, their model files, Flow's settings
+  launch.sh                 how Flow is launched (ranks, threads, pinning), fitted to the machine
+  own_deck.sh               what the two own-deck scripts share
+  table.py                  writes TABLE.md from the runs
+  evict_cache.py            drops the page cache of earlier output before a run (Linux)
+models/
+  README.md  md5.txt        what the models are; their checksums
+  amg/                      21 neural AMG models
+  abort/                    24 neural abort models
+train/
+  README.md                 the training data and the recipes
+  data/                     training_data.tar.xz (recorded Flow output), MANIFEST.sha256
+  requirements.txt          the numpy and scipy versions that give the models of models/ byte for byte
+  train.sh                  trains the neural AMG and abort models
+  build_unanimous_abort.py  builds the three-of-three abort models
+  train_reliability_selector.py   trains the AMG models with a learned fallback
+  states/  training_windows.csv   its inputs
+  training.json             its fitted values for the models in models/
+  unpack_data.py  check_models.py
+  programs/                 the training programs, from opm-simulators
+```
+
+Flow itself is built from `github.com/bika-git/opm-simulators` at the commit `setup_bench_env.sh` pins
+(OPM 2026.10 release plus the neural CPR code); the decks come from `github.com/bika-git/decks`.
+
+## What is on other branches
+
+Branch `lodo-7arms` of this repository has the rest of the work behind the table: the run records and
+tallies of the machine of the paper, the other arms that were tried (the AMG model with an after-failure
+rule, AMG + abort pairs per seed, abort models that wait for the first failure, a linear-solve abort model,
+fixed and guarded AMG settings), their models and benchmark scripts, and the older model generations.

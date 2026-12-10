@@ -1,7 +1,0 @@
-load before: 37.88 43.07 42.91  start 2026-12-08 05:08:37
-GB free per NUMA node at start: 95 147 85 52 
-deck: /home/AD.NORCERESEARCH.NO/bika/workstation/newfolder/cprepo/decks/sleipner/SLEIPNER_ORG.DATA
-flow: /home/AD.NORCERESEARCH.NO/bika/workstation/5release/cprepo/build/opm-simulators/bin/flow_linabortA_20261207 (21a89837cde666e47d930929b7b8d060)
-host: cno-0008, 32 ranks x 2 threads, mpirun --bind-to none
-models: /home/AD.NORCERESEARCH.NO/bika/workstation/newfolder/cprepo/neural_models/lodo/amg/5in_lodo_all5_p3.model
-end 2026-12-08 05:19:44

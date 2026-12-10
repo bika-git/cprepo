@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# setup_bench_env.sh — clone and build everything needed to run bench_neural_cpr.sh
+# setup_bench_env.sh — clone and build everything needed to run bench_neural_cpr_table.sh,
+# run_neural_cpr.sh and compare_neural_cpr.sh: Flow with the neural CPR code, and the decks.
+# (train_neural_cpr.sh needs none of it: only python3 with numpy and scipy.)
 #
 # Prerequisites: cmake, make, MPI (OpenMPI or MPICH), Python 3, git
 #
 # Usage (fresh machine):
-#   git clone -b lodo-7arms https://github.com/bika-git/cprepo.git
+#   git clone -b neural-cpr-table https://github.com/bika-git/cprepo.git
 #   cd cprepo
 #   bash setup_bench_env.sh
 #
@@ -40,7 +42,6 @@
 #   3. Builds opm-common → opm-grid → opm-simulators (flow)
 #   4. Writes build/BUILD_COMMITS.txt: the commit of every module built and of the
 #      decks, the compiler, the MPI, the BLAS and the checksum of the flow binary.
-#      bench_neural_cpr.sh prints it and warns if anything has changed since.
 #
 # After completion:
 #   build/opm-simulators/bin/flow          — flow simulator
@@ -77,7 +78,7 @@ OPM_RELEASE=release/2026.10
 # fa8b05067 (opm-grid).  Set OPM_COMMON_COMMIT= OPM_GRID_COMMIT= to follow the branch.
 OPM_COMMON_COMMIT=${OPM_COMMON_COMMIT-f1caa59f177c50edc7ff75421c6e089822ebefa9}
 OPM_GRID_COMMIT=${OPM_GRID_COMMIT-c948fced251327be37c69a15263cb25ce1efa3b5}
-# lodo-7arms: the branch of this cprepo branch's results; same commit as neural-cpr-cnv-2026.10 (dfe494fdd)
+# lodo-7arms of bika-git/opm-simulators: the same commit as its neural-cpr-cnv-2026.10 (dfe494fdd)
 OPM_SIM_BRANCH=lodo-7arms
 # opm-simulators: the commit of the published results (497afcc63989) plus the
 # switch OPM_CPR_ABORT_AFTER_FAILURE (ce00bf81e) and the neural abort inside the
@@ -386,8 +387,6 @@ cd "$CURRENT_DIRECTORY"
 #
 #   build/BUILD_COMMITS.txt: the commit and state of every module and of the decks,
 #   the compiler, the MPI and the BLAS, and the checksum of the flow binary.
-#   bench_neural_cpr.sh prints it and warns when the binary or a checkout has
-#   changed since.
 
 record_module() {   # record_module NAME DIR
     local name=$1 dir=$2 commit ref state=clean
@@ -440,12 +439,9 @@ echo "  flow binary : $CURRENT_DIRECTORY/build/opm-simulators/bin/flow"
 echo "  build record: $CURRENT_DIRECTORY/build/BUILD_COMMITS.txt"
 echo "  decks       : $CURRENT_DIRECTORY/decks/"
 echo ""
-echo "  Run the benchmark (32 ranks x 2 threads, as for the published results):"
-echo "    NPROCS=32 FLOW_THREADS=2 ./bench_neural_cpr.sh"
+echo "  The table (125 runs, about 4 1/2 h at 32 ranks x 2 threads; DRY_RUN=1 prints the plan):"
+echo "    ./bench_neural_cpr_table.sh"
 echo ""
-echo "  Neural AMG + neural abort against plain flow on one deck:"
-echo "    OPM_NEURAL_CPR_AMG_AFTER_FAILURE=1 ./compare_neural_cpr.sh \\"
-echo "        --amg-model models/amg/5in_6deck_rel2_p1.model \\"
-echo "        --abort-model models/abort/cnv_6deck_rel2_s0.model \\"
-echo "        --deck decks/spe9/SPE9.DATA --np 32 --threads 2 --mpi-args \"--bind-to none\""
+echo "  Flow's default against the neural models on a deck of your own:"
+echo "    ./compare_neural_cpr.sh --deck /path/to/CASE.DATA"
 echo "========================================"

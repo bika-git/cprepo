@@ -1,7 +1,0 @@
-load before: 31.53 38.87 40.32  start 2026-12-07 22:14:00
-GB free per NUMA node at start: 95 147 85 51 
-deck: /home/AD.NORCERESEARCH.NO/bika/workstation/newfolder/cprepo/decks/simulation_models_SMEAHEIA/Simulation_Models_SMEAHEIA/data/Gassnova_simulation_model_FF_SMEAHEIA_21.DATA
-flow: /home/AD.NORCERESEARCH.NO/bika/workstation/5release/cprepo/build/opm-simulators/bin/flow_linabortA_20261207 (21a89837cde666e47d930929b7b8d060)
-host: cno-0008, 32 ranks x 2 threads, mpirun --bind-to none
-models: /home/AD.NORCERESEARCH.NO/bika/workstation/newfolder/cprepo/neural_models/lodo/amg/5in_lodo_all5_p2.model /home/AD.NORCERESEARCH.NO/bika/workstation/newfolder/cprepo/neural_models/lodo/abort/cnv_lodo_all5_s1.model
-end 2026-12-07 22:15:23

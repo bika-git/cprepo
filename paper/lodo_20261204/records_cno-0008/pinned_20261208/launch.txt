@@ -1,1 +1,0 @@
---map-by ppr:8:numa:PE=2 --bind-to core --report-bindings

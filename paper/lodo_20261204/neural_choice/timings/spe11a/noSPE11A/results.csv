@@ -1,5 +1,0 @@
-run,arm,repeat,started,wall_s,setup_s,sim_s,assembly_s,linear_solve_s,linear_setup_s,prepost_s,linearizations,newton,linear,timesteps,setup_plus_sim_s,assembly_ms_per_linearization,prepost_ms_per_step,other_load_before_cores,other_load_mean_cores,other_load_max_cores,load_samples,loadavg_before,node_free_mb_before,counts_match_archive
-revised_1,revised,1,2026-12-09 17:10:30,127.52,1.03,125.3,10.05,90.49,32.68,2.61,9144,8278,40018,986,126.33,1.0991,2.6471,1.57,0.59,3.02,23,0.57,34280 144096 96807 59333,True
-default_first_1,default_first,1,2026-12-09 17:12:48,121.63,1.04,119.45,9.39,85.72,31.2,2.51,8892,8044,39046,958,120.49,1.056,2.62,0.34,0.4,0.72,22,46.91,34361 144309 96921 59254,True
-default_first_2,default_first,2,2026-12-09 17:14:59,120.79,1.03,118.57,9.42,85.3,31.2,2.51,8892,8044,39046,958,119.6,1.0594,2.62,0.38,0.44,0.94,22,52.37,34322 144324 96899 59311,True
-revised_2,revised,2,2026-12-09 17:17:10,125.99,1.04,123.85,9.88,89.47,32.03,2.59,9144,8278,40018,986,124.89,1.0805,2.6268,0.33,0.43,1.09,23,53.03,34337 144305 96912 59100,True

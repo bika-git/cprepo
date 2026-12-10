@@ -1,5 +1,0 @@
-run,deck,fold,arm,repeat,started,first_rebuild,wall_s,setup_s,sim_s,assembly_s,linear_solve_s,linear_setup_s,prepost_s,linearizations,newton,linear,timesteps,setup_plus_sim_s,assembly_ms_per_linearization,other_load_before_cores,other_load_mean_cores,other_load_max_cores,load_samples,node_free_mb_before
-revised_1,spe11a,all5,revised,1,2026-12-09 20:33:38,1.6/600,102.46,1.04,100.27,8.41,70.8,18.46,2.22,7842,7081,39414,855,101.31,1.0724,0.34,0.36,0.64,18,25648 143938 97049 59630
-selector_1,spe11a,all5,selector,1,2026-12-09 20:35:31,1.0/1200,111.51,1.04,109.31,9.19,77.24,20.19,2.48,8495,7685,42277,938,110.35,1.0818,0.37,0.37,0.76,20,26385 144191 97194 59879
-selector_2,spe11a,all5,selector,2,2026-12-09 20:37:33,1.0/1200,111.56,1.04,109.36,9.32,76.98,20.1,2.48,8495,7685,42277,938,110.4,1.0971,0.34,0.39,0.84,20,26384 144213 97195 59907
-revised_2,spe11a,all5,revised,2,2026-12-09 20:39:34,1.6/600,103.46,1.03,101.25,8.57,71.5,18.64,2.23,7842,7081,39414,855,102.28,1.0928,0.43,0.78,1.92,18,26405 144199 97165 59881

@@ -1,0 +1,4 @@
+# The versions with which ./train_neural_cpr.sh gives the models of models/ byte for byte (README.md here).
+# Python 3.9 to 3.12:  python3 -m venv venv && venv/bin/pip install -r train/requirements.txt
+numpy==1.26.4
+scipy==1.11.4
