@@ -240,7 +240,9 @@ on every deck); eight decks (SPE10 MOD02-01 left out, Sleipner last), 125 runs, 
 `TABLE.md` of its output folder (`bench_table.py`). Its default launch is the pinned 32 ranks x 2 threads; on a machine
 where that does not fit it picks one that does (32 ranks unpinned, fewer ranks, or one serial process
 without mpirun), says so and records it in `nprocs.txt`; `NPROCS`, `THREADS`, `PIN` and `MPI_ARGS` override it.
-Iteration counts match the recorded runs only at 32 ranks.
+Iteration counts match the recorded runs only at 32 ranks. Linux and macOS (10 Dec): the run scripts
+need bash 3.2 or later and Python 3.8 or later; without `lscpu` (macOS) the launch is unpinned, and `timeout`,
+`md5sum`, `flock` and `/proc` are used only where they exist.
 
 `run_revised_selector.sh` runs `sel_3of3` alone (11 runs, about 26 min, output folder
 `runs_revised_selector_<host>`) and writes the selector table with that column from the new runs and the

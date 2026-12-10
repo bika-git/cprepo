@@ -51,6 +51,8 @@
 # ranks per NUMA node (32 x 2 on a 4-node machine: --map-by ppr:8:numa:PE=2 --bind-to core), OpenMP
 # threads on those cores (OMP_PLACES=cores, OMP_PROC_BIND=close), bindings reported at the top of
 # flow.log.  Same iteration counts as unpinned, wall about 6-23 % lower and repeatable to about 1 %.
+# PIN=1 needs lscpu (Linux) and Open MPI.  macOS and other systems: PIN=0, or MPI_ARGS; what Linux alone
+# has (timeout, md5sum, flock, /proc) is used where it exists and left out elsewhere (10 Dec).
 # PIN=0 (the default here) = --bind-to none, the launch of every run before 8 Dec.  run_lodo_five.sh
 # and run_lodo_seven.sh set PIN=1 unless told otherwise.  Pinned and unpinned walls must not be mixed.
 set -u
@@ -67,6 +69,10 @@ launch_args() {   # the mpirun flags of this launch
     if [[ -n "${MPI_ARGS+x}" ]]; then echo "$MPI_ARGS"; return 0; fi
     if [[ "$PIN" != 1 ]]; then echo "--bind-to none"; return 0; fi
     local nodes cores per
+    if ! command -v lscpu >/dev/null 2>&1; then
+        echo "PIN=1: no lscpu on this system (the pinned launch is for Linux): set PIN=0 or MPI_ARGS" >&2
+        return 1
+    fi
     nodes=$(lscpu -p=NODE | grep -v '^#' | sort -u | wc -l)
     cores=$(lscpu -p=CORE,NODE | grep -v '^#' | sort -u |
             awk -F, '{c[$2]++} END {m = 0; for (n in c) if (m == 0 || c[n] < m) m = c[n]; print m}')
@@ -88,6 +94,19 @@ if [[ "${1:-}" != summary ]]; then
     fi
 fi
 FLOW_LOCK=${FLOW_LOCK:-}
+if [[ -n "$FLOW_LOCK" ]] && ! command -v flock >/dev/null 2>&1; then
+    echo "FLOW_LOCK: no flock on this system, runs without the lock" >&2; FLOW_LOCK=
+fi
+# md5 of standard input: md5sum (Linux), md5 (macOS)
+md5_of() {
+    if command -v md5sum >/dev/null 2>&1; then md5sum | cut -c1-32
+    elif command -v md5 >/dev/null 2>&1; then md5 -q
+    else cat >/dev/null; echo "no md5 tool"; fi
+}
+# The wall-time cap of a run, where the system has timeout (Linux; gtimeout = coreutils on macOS).
+CAP=
+if command -v timeout >/dev/null 2>&1; then CAP=timeout
+elif command -v gtimeout >/dev/null 2>&1; then CAP=gtimeout; fi
 LA_THRESHOLD=0.9
 export OMP_NUM_THREADS=$THREADS
 for v in $(compgen -e); do
@@ -116,7 +135,8 @@ cap_seconds() {
 }
 
 # Flow processes of any binary whose name starts with "flow" (flow_rel_20261203 shows as flow_rel_202612).
-flow_procs() { ps -eo comm= | grep -c '^flow'; }
+# (macOS lists the full path: the folders are cut off)
+flow_procs() { ps -eo comm= | awk -F/ '{ print $NF }' | grep -c '^flow'; }
 
 wait_quiet() {
     local said=0
@@ -190,10 +210,12 @@ run() {
     # drop the page cache of our own run outputs first (the paper campaign's evict_cache.py)
     python3 "$PW/evict_cache.py" "$R/paper" >/dev/null 2>&1 || true
     mkdir -p "$dir"; rm -f "$dir/exit_code" "$dir/max_flow_procs"
-    echo "load before: $(cut -d' ' -f1-3 /proc/loadavg)  start $(date '+%F %T')" >"$dir/run_info.txt"
-    echo "GB free per NUMA node at start: $(for n in /sys/devices/system/node/node*/meminfo; do awk '/MemFree/ {printf "%d ", $4/1048576}' "$n"; done)" >>"$dir/run_info.txt"
+    echo "load before: $(cut -d' ' -f1-3 /proc/loadavg 2>/dev/null || uptime | sed 's/.*load average[s]*: *//')  start $(date '+%F %T')" >"$dir/run_info.txt"
+    if compgen -G "/sys/devices/system/node/node*/meminfo" >/dev/null; then
+        echo "GB free per NUMA node at start: $(for n in /sys/devices/system/node/node*/meminfo; do awk '/MemFree/ {printf "%d ", $4/1048576}' "$n"; done)" >>"$dir/run_info.txt"
+    fi
     echo "deck: $(deck_file "$deck")" >>"$dir/run_info.txt"
-    echo "flow: $flow ($(md5sum <"$flow" | cut -c1-32))" >>"$dir/run_info.txt"
+    echo "flow: $flow ($(md5_of <"$flow"))" >>"$dir/run_info.txt"
     echo "host: $(hostname -s), $NPROCS ranks x $THREADS threads, mpirun $LAUNCH${OMP_PLACES:+, OMP_PLACES=$OMP_PLACES}${OMP_PROC_BIND:+ OMP_PROC_BIND=$OMP_PROC_BIND}" >>"$dir/run_info.txt"
     [[ -n "$models" ]] && echo "models:$models" >>"$dir/run_info.txt"
     touch "$dir/.running"
@@ -221,13 +243,16 @@ run() {
         fi
         if [[ "$arm" == lalog ]]; then export OPM_CPR_LINABORT_LOG="$dir/linabort.log"; fi
         env | grep -E '^(OPM_|OMP_)' | sort >"$dir/env.txt"
-        local np=()
+        # the command line: [timeout ...] [mpirun <launch> -np N] flow ...  (one array, never empty: bash
+        # before 4.4, as on macOS, takes an empty array under set -u for an unset variable)
+        local cmd=()
+        if [[ -n "$CAP" ]]; then cmd+=("$CAP" --signal=TERM --kill-after=60 "$(cap_seconds "$deck")"); fi
         # LAUNCH is split into words on purpose
         # shellcheck disable=SC2206
-        if (( NPROCS > 1 )); then np=(mpirun $LAUNCH -np "$NPROCS"); fi
+        if (( NPROCS > 1 )); then cmd+=(mpirun $LAUNCH -np "$NPROCS"); fi
+        cmd+=("$flow")
         cd "$W" &&
-        timeout --signal=TERM --kill-after=60 "$(cap_seconds "$deck")" \
-            "${np[@]}" "$flow" --threads-per-process="$THREADS" $(deck_flags "$deck") \
+        "${cmd[@]}" --threads-per-process="$THREADS" $(deck_flags "$deck") \
                 --output-dir="$dir" "$(deck_file "$deck")" >"$dir/flow.log" 2>&1
     ) || status=$?
     rm -f "$dir/.running"; wait "$watcher" 2>/dev/null

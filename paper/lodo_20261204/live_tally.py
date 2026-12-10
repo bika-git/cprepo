@@ -381,7 +381,7 @@ def main():
         if ref:
             w = mean(r["wall"] for r in ref)
             out.append(f"Reference: the paper campaign's default runs after its memory fix (same binary, command line "
-                       f"and deck): {', '.join(f'{r['wall']:.1f}' for r in ref)} s, mean {w:.1f} s, Newton "
+                       f"and deck): {', '.join(format(r['wall'], '.1f') for r in ref)} s, mean {w:.1f} s, Newton "
                        f"{ref[0]['newton']:,}.")
         if rows:
             out += ["", "| Run | Models | Seed 0 | Seed 1 | Seed 2 | Mean wall | Change (Newton) | Failed lin / Newton | Give-ups | AMG picks changed | Solves ended |",

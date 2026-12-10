@@ -123,7 +123,7 @@ linfail() {
 }
 binary_knows() {   # the flow binary, or an OPM library it links, holds the text
     local f
-    for f in "$FLOW" $(ldd "$FLOW" 2>/dev/null | grep -oE '/[^ ]*libopm[^ ]*' || true); do
+    for f in "$FLOW" $({ ldd "$FLOW" || otool -L "$FLOW"; } 2>/dev/null | grep -oE '/[^ ]*libopm[^ ]*' || true); do
         if LC_ALL=C grep -qaF "$1" "$f" 2>/dev/null; then return 0; fi
     done
     return 1
@@ -174,7 +174,7 @@ for d in $DECK_LIST; do
     done
 done
 for a in $SINGLE; do   # every single-model arm has its all5 model; hold-out models where they exist
-    f=$("$W/run_lodo.sh" __one_model__ "$a" all5)
+    f=$("$W/run_lodo.sh" __one_model__ "$a" all5) || die "no launch for this machine (see the message above)"
     [[ -s "$f" && -s "$f.meta" ]] || die "model missing: $f"
 done
 single_has() {   # single_has <arm> <set>: the arm's AMG model file of the set exists
@@ -192,7 +192,7 @@ elif compgen -G "$RUNS_DIR/*/exit_code" >/dev/null; then
     [[ "$LAUNCH" == "--bind-to none" ]] ||
         die "$OUT holds runs from before 8 Dec, launched with --bind-to none, not '$LAUNCH': use another OUT (or PIN=0)"
 fi
-if (( DRY_RUN == 1 )); then JOBS_FILE=$(mktemp); QUEUE_LOG=/dev/null
+if (( DRY_RUN == 1 )); then JOBS_FILE=$(mktemp "${TMPDIR:-/tmp}/lodo_plan.XXXXXX"); QUEUE_LOG=/dev/null
 else mkdir -p "$RUNS_DIR"; touch "$JOBS_FILE" "$JOBS_DONE"; echo "$LAUNCH" >"$OUT/launch.txt"; fi
 plan() { grep -qxF "$*" "$JOBS_FILE" || echo "$*" >>"$JOBS_FILE"; }
 job() {   # job <deck> <arm> <seed> [set]: one run (skipped if done)
@@ -204,8 +204,8 @@ job() {   # job <deck> <arm> <seed> [set]: one run (skipped if done)
     grep -qxF "$*" "$JOBS_DONE" || echo "$*" >>"$JOBS_DONE"
 }
 
-log "$(wc -w <<<"$ARMS")-arm leave-one-deck-out benchmark: decks '$DECK_LIST', arms '$ARMS', seeds '$SEEDS', $NPROCS ranks x $THREADS threads"
-log "flow $FLOW ($(md5sum <"$FLOW" | cut -c1-32)), output $OUT"
+log "$(set -- $ARMS; echo $#)-arm leave-one-deck-out benchmark: decks '$DECK_LIST', arms '$ARMS', seeds '$SEEDS', $NPROCS ranks x $THREADS threads"
+log "flow $FLOW ($({ md5sum <"$FLOW" || md5 -q <"$FLOW"; } 2>/dev/null | cut -c1-32)), output $OUT"
 log "launch: mpirun $LAUNCH -np $NPROCS, $THREADS threads per rank${OMP_PLACES:+, OMP_PLACES=$OMP_PLACES OMP_PROC_BIND=${OMP_PROC_BIND:-}}"
 
 for d in $DECK_LIST; do

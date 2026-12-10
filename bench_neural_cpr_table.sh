@@ -43,6 +43,8 @@
 #     NUMA nodes, or if mpirun is not Open MPI (the pinned flags are Open MPI's);
 #   - fewer ranks, if it has fewer than 32 x 2 cores: as many as fit, pinned where possible;
 #   - one serial process per run, without mpirun, if there is no mpirun.
+# Linux and macOS.  On macOS (no lscpu; Open MPI cannot bind there) the launch is always unpinned: up to
+# 32 ranks, as many as the physical cores hold.  Needs bash (3.2 or later) and python3 (standard library).
 # Every arm is compared with Flow's default run on the same machine with the same launch, so the table
 # holds on any machine.  Iteration counts depend on the number of ranks (the grid is split differently),
 # so they match the runs of the paper only at 32 ranks, and wall times only on the same machine.
@@ -67,17 +69,21 @@ if [[ -z "${NPROCS:-}" && -z "${MPI_ARGS+x}" ]]; then
         cores=$(lscpu -p=CORE | grep -v '^#' | sort -u | wc -l)
         per_node=$(lscpu -p=CORE,NODE | grep -v '^#' | sort -u |
                    awk -F, '{c[$2]++} END {m = 0; for (n in c) if (m == 0 || c[n] < m) m = c[n]; print m}')
-    else
-        nodes=0; cores=$(nproc 2>/dev/null || echo 1); per_node=0
+        pin=${PIN:-1}
+    else   # macOS, or a Linux without lscpu: no NUMA layout to pin to
+        nodes=0; per_node=0; pin=0
+        cores=$(sysctl -n hw.physicalcpu 2>/dev/null || nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)
+        note="no lscpu on this system ($(uname -s)): unpinned launch"
     fi
-    pin=${PIN:-1}
     if ! command -v mpirun >/dev/null 2>&1; then
         NPROCS=1; pin=0
         note="no mpirun: one serial Flow process per run"
     else
         if [[ "$pin" == 1 ]] && ! mpirun --version 2>&1 | grep -q 'Open MPI'; then
-            pin=0; export MPI_ARGS=; note="mpirun is not Open MPI: unpinned launch (no binding flags)"
+            pin=0; note="mpirun is not Open MPI: unpinned launch (no binding flags)"
         fi
+        # --bind-to none is Open MPI's flag: no launch flags for another mpirun
+        mpirun --version 2>&1 | grep -q 'Open MPI' || export MPI_ARGS=
         if [[ "$pin" == 1 ]] && (( nodes >= 1 && WANT % nodes == 0 && WANT / nodes * THREADS <= per_node )); then
             NPROCS=$WANT                                         # the launch of the paper
         elif (( cores >= WANT * THREADS )); then
@@ -97,6 +103,11 @@ if [[ -z "${NPROCS:-}" && -z "${MPI_ARGS+x}" ]]; then
     export NPROCS PIN=$pin
 fi
 export NPROCS=${NPROCS:-$WANT}
+# A rank count given by hand: still no pinned launch where there is none (no lscpu; not Open MPI).
+if [[ -z "${MPI_ARGS+x}" ]]; then
+    command -v lscpu >/dev/null 2>&1 || export PIN=${PIN:-0}
+    if command -v mpirun >/dev/null 2>&1 && ! mpirun --version 2>&1 | grep -q 'Open MPI'; then export MPI_ARGS=; fi
+fi
 if [[ -n "$note" ]]; then
     echo "bench_neural_cpr_table.sh: $note."
     if (( NPROCS == WANT )); then
