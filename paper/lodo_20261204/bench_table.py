@@ -31,8 +31,8 @@ import live_tally as T   # noqa: E402
 
 AMG_DIR = os.path.join(os.path.dirname(os.path.dirname(HERE)), "neural_models", "lodo", "amg")
 ROWS = [("spe11a", "SPE11A"), ("spe11b", "SPE11B"), ("spe9", "SPE9"), ("spe10mod01", "SPE10 MOD01"),
-        ("norne", "Norne"), ("norne_msw", "Norne MSW"), ("smeaheia", "Smeaheia"), ("spe10mod02", "SPE10 MOD02"),
-        ("sleipner", "Sleipner")]
+        ("norne", "Norne"), ("norne_msw", "Norne MSW"), ("smeaheia", "Smeaheia"), ("sleipner", "Sleipner")]
+# SPE10 MOD02-01 is left out of this table (10 Dec)
 HELD = {d: held for d, _, held in T.DECKS}
 SEEDED = [("amg_norule", "AMG"), ("abort", "abort")]
 SINGLE = [("seed0_3of3", "Pure neural (Seed 0 + 3/3)", "5in_lodo_{}_p1.model"),
