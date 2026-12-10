@@ -231,6 +231,13 @@ arms; per deck, seen and unseen). `selector/README.md` has the recorded table of
 scripts that rebuild the model files byte for byte with their inputs and checksums. These model files are
 not in the model folders' `md5.txt`, which list what `train.sh` builds.
 
+`seed0_3of3` ("pure neural": the Seed 0 AMG model `amg/5in_lodo_<set>_p1` at every rebuild from the first
+step, no rule, no fallback, + the three-of-three abort model; every set) is a fourth single-model arm (10
+Dec). `bench_neural_cpr_table.sh` (repository root) runs the four-arm table: Flow's default, AMG
+(`amg_norule`) and abort (`abort`, here on every deck) over three seeds, pure neural (`seed0_3of3`) and
+Neural choice (`sel_3of3`: the first-rebuild network of 9 Dec kept the revised selector's own first setting
+on every deck); 136 runs, about 5 h, table in `TABLE.md` of its output folder (`bench_table.py`).
+
 `run_revised_selector.sh` runs `sel_3of3` alone (11 runs, about 26 min, output folder
 `runs_revised_selector_<host>`) and writes the selector table with that column from the new runs and the
 other columns as recorded on cno-0008 (`selector/recorded_cno-0008_20261209.csv`).

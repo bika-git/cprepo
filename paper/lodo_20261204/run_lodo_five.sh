@@ -44,6 +44,9 @@
 # runs, about 1 h 25 min (Sleipner 35 min of it).  With one of them in ARMS, selector/table.py writes
 # OUT/SELECTOR_TABLE.md at the end.  run_revised_selector.sh runs sel_3of3 alone, without default runs
 # (11 runs, about 26 min), and keeps the other columns of that table as recorded.
+# seed0_3of3 ("pure neural": the Seed 0 AMG model at every rebuild + three-of-three abort; every set) is a
+# fourth single-model arm, run by bench_neural_cpr_table.sh (repository root).  Without pair in ARMS,
+# abort runs on every deck (with pair, a deck without linear-solver failures plans it as above).
 #
 # Usage:
 #   ./run_lodo_five.sh                                  all nine decks
@@ -90,7 +93,7 @@ export RUNS_DIR=$OUT/runs JOBS_FILE=$OUT/jobs.txt JOBS_DONE=$OUT/jobs_done.txt T
 # Arms that act only after the run's first linear-solver failure (= Flow's default on a deck without one).
 WAITING="amg abort_sw pair_sw"
 # Arms with one model file per set and no seeds; the other arms of ARMS run per seed.
-SINGLE_ALL="tuned_3of3 guard_3of3 sel_3of3"
+SINGLE_ALL="tuned_3of3 guard_3of3 sel_3of3 seed0_3of3"
 SINGLE=; SEEDED=
 for a in $ARMS; do
     if [[ " $SINGLE_ALL " == *" $a "* ]]; then SINGLE+="${SINGLE:+ }$a"; else SEEDED+="${SEEDED:+ }$a"; fi
@@ -129,7 +132,7 @@ binary_knows() {   # the flow binary, or an OPM library it links, holds the text
 # ---- checks before the first run
 [[ -x "$FLOW" ]] || die "flow binary not found: $FLOW (run setup_bench_env.sh, or set FLOW)"
 for a in $ARMS; do
-    case "$a" in amg|amg_norule|abort|abort_sw|pair|pair_sw|pair_norule|la|pair_la|tuned_3of3|guard_3of3|sel_3of3) ;;
+    case "$a" in amg|amg_norule|abort|abort_sw|pair|pair_sw|pair_norule|la|pair_la|tuned_3of3|guard_3of3|sel_3of3|seed0_3of3) ;;
                  *) die "unknown arm $a" ;; esac
 done
 if [[ " $ARMS " == *_sw* ]] && ! binary_knows OPM_CPR_ABORT_AFTER_FAILURE; then
@@ -223,8 +226,10 @@ for d in $DECK_LIST; do
         log "$d: $how: arms $arms"
     else
         arms=
-        for a in $SEEDED; do [[ " $WAITING abort " == *" $a "* ]] || arms+="${arms:+ }$a"; done
-        log "$d: Flow's default has no linear-solver failure: arms ${arms:-none} (amg, abort_sw, pair_sw = default; abort only where pair has a linear-solver failure)"
+        # abort repeats pair there unless pair meets a linear-solver failure; without pair in ARMS it runs
+        skip=$WAITING; [[ " $ARMS " == *" pair "* ]] && skip+=" abort"
+        for a in $SEEDED; do [[ " $skip " == *" $a "* ]] || arms+="${arms:+ }$a"; done
+        log "$d: Flow's default has no linear-solver failure: arms ${arms:-none} (amg, abort_sw, pair_sw = default; abort only where pair has a linear-solver failure, if pair runs)"
     fi
     for i in $SEEDS; do for s in $sets; do for a in $arms; do plan "$d" "$a" "$i" "$s"; done; done; done
     for s in $sets; do for a in $SINGLE; do if single_has "$a" "$s"; then plan "$d" "$a" 0 "$s"; fi; done; done

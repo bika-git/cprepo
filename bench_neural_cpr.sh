@@ -70,6 +70,9 @@
 #                                                      # or the seven without the two linear-solve
 #                                                      # abort arms; each writes to its own folder
 #                                                      # (tmp/bench_neural_cpr_9arms, _7arms)
+#   ./bench_neural_cpr_table.sh                        the four-arm table of 10 Dec with the
+#                                                      # leave-one-deck-out models, pinned: AMG, abort,
+#                                                      # pure neural, Neural choice (see its header)
 #
 #   Options (environment variables):
 #   NPROCS, FLOW_THREADS   MPI ranks per run (default 1 = serial) and threads per rank

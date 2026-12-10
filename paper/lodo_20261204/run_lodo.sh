@@ -40,6 +40,8 @@
 #   guard_3of3   grid-size guard, amg/guarded_seed0_<set>              (sets all5, noSPE11A, noSPE11B)
 #   sel_3of3     neural AMG model with a learned fallback ("revised selector"),
 #                amg/learned_reliability_<set>                         (sets all5, noSPE11A, noSPE11B)
+#   seed0_3of3   "pure neural": the Seed 0 neural AMG model amg/5in_lodo_<set>_p1 at every rebuild from the
+#                first step, no rule, no fallback (every set; added 10 Dec, bench_neural_cpr_table.sh)
 #
 # Environment: FLOW (flow binary; FLOW_LA for the linear-solve abort arms, default FLOW), DECKS (decks
 # folder), NPROCS (MPI ranks, 32), THREADS (threads per rank, 2), PIN (launch, below), MPI_ARGS (mpirun
@@ -138,6 +140,7 @@ one_model() {
         tuned_3of3) echo "$R/neural_models/lodo/amg/tuned_damping13_target1200.model" ;;
         guard_3of3) echo "$R/neural_models/lodo/amg/guarded_seed0_$2.model" ;;
         sel_3of3)   echo "$R/neural_models/lodo/amg/learned_reliability_$2.model" ;;
+        seed0_3of3) echo "$R/neural_models/lodo/amg/5in_lodo_$2_p1.model" ;;
         *) return 1 ;;
     esac
 }
@@ -168,7 +171,7 @@ run() {
                 [[ -s "$linabort" && -s "$linabort.meta" ]] || { echo "missing $linabort" >&2; return 1; }
                 flow=$FLOW_LA
             fi ;;
-        tuned_3of3|guard_3of3|sel_3of3)
+        tuned_3of3|guard_3of3|sel_3of3|seed0_3of3)
             [[ -n "$set" ]] || { echo "arm $arm needs a model set" >&2; return 1; }
             [[ "$seed" == 0 ]] || { echo "arm $arm has one model per set: seed 0 only" >&2; return 1; }
             amg=$(one_model "$arm" "$set"); abort=$M/abort/cnv_lodo_${set}_unanimous.model; models=" $amg $abort"

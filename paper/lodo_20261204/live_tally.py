@@ -55,9 +55,10 @@ HEAD = {"amg": "AMG alone", "amg_norule": "AMG no rule", "abort": "abort alone, 
 # each with the three-of-three neural abort model of the set.  Shown only when such a run exists.
 SINGLE = [("tuned_3of3", "tuned AMG setting (damping 1.3, coarsen target 1200) + three-of-three abort"),
           ("guard_3of3", "grid-size guard + three-of-three abort"),
-          ("sel_3of3", "AMG model with a learned fallback (revised selector) + three-of-three abort")]
+          ("sel_3of3", "AMG model with a learned fallback (revised selector) + three-of-three abort"),
+          ("seed0_3of3", "Seed 0 AMG model at every rebuild (pure neural) + three-of-three abort")]
 HEAD.update({"tuned_3of3": "tuned + 3/3", "guard_3of3": "grid-size guard + 3/3",
-             "sel_3of3": "revised selector + 3/3"})
+             "sel_3of3": "revised selector + 3/3", "seed0_3of3": "pure neural + 3/3"})
 SINGLE_KEYS = {a for a, _ in SINGLE}
 ARM_KEYS = "|".join(sorted((a for a, _ in ARMS + SINGLE), key=len, reverse=True))
 DECK_KEYS = "|".join(d for d, _, _ in DECKS)
@@ -196,7 +197,10 @@ def single_arms():
 
 
 def arms_of(deck):
-    return (ARMS if has_failures(deck) else [a for a in ARMS if a[0] not in COPY]) + single_arms()
+    """abort is shown on a deck without failures too when it has runs there (bench_neural_cpr_table.sh)."""
+    if has_failures(deck):
+        return ARMS + single_arms()
+    return [a for a in ARMS if a[0] not in COPY or (a[0] == "abort" and glob.glob(os.path.join(R, f"{deck}_abort_s*")))] + single_arms()
 
 
 def seeds(deck, arm, s):
