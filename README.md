@@ -20,7 +20,7 @@ attempts early (Flow then cuts the time step, as after any failed attempt).
 ## Quick start
 
 ```bash
-git clone -b neural-cpr-table https://github.com/bika-git/cprepo.git
+git clone -b neural-cpr-paper-v1 https://github.com/bika-git/cprepo.git
 cd cprepo
 ./setup_bench_env.sh                     # once: builds Flow with the neural CPR code, fetches the decks
 DRY_RUN=1 ./bench_neural_cpr_table.sh    # checks Flow, decks, models and the launch; prints the 125 runs
