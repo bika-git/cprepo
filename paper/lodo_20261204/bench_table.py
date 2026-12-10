@@ -25,6 +25,10 @@ if len(sys.argv) != 2 or sys.argv[1].startswith("-"):
     sys.exit(__doc__)
 OUT = os.path.abspath(sys.argv[1])
 os.environ["RUNS_DIR"] = os.path.join(OUT, "runs")
+RANKS = "32 ranks x 2 threads"   # the launch of the paper; bench_neural_cpr_table.sh records its own
+if os.path.exists(os.path.join(OUT, "nprocs.txt")):
+    RANKS = open(os.path.join(OUT, "nprocs.txt")).read().strip()
+    os.environ["NPROCS"] = RANKS.split()[0]
 sys.dont_write_bytecode = True
 sys.path.insert(0, HERE)
 import live_tally as T   # noqa: E402
@@ -95,7 +99,9 @@ def main():
             default = f"{base['wall']:.1f} s" if base else "not run yet"
             lines.append(f"| {name} | {label} | {default} | " + " | ".join(text) + " |")
     out = [f"# Neural CPR table: {os.path.basename(OUT)}, written {datetime.datetime.now():%Y-%m-%d %H:%M}", "",
-           f"Launch: mpirun {T.LAUNCH}, {T.NP} ranks. Cell = change of the wall time (setup + simulation) / change "
+           f"Launch: {RANKS}, " + (f"mpirun {T.LAUNCH or '(no flags)'}" if T.NP > 1 else "serial, without mpirun") + ". "
+           + ("" if RANKS == "32 ranks x 2 threads" else "Iteration counts differ from the 32-rank runs of the paper. ")
+           + "Cell = change of the wall time (setup + simulation) / change "
            "of the Newton iterations, in per cent, against Flow's default of this folder (mean of its default runs). "
            "AMG = neural AMG model alone, acting from the first step; abort = neural abort model alone, from the "
            "first step (both: mean of three seeds). Pure neural = Seed 0 neural AMG model at every rebuild + "

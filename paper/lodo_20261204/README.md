@@ -237,7 +237,10 @@ Dec). `bench_neural_cpr_table.sh` (repository root) runs the four-arm table: Flo
 (`amg_norule`) and abort (`abort`, here on every deck) over three seeds, pure neural (`seed0_3of3`) and
 Neural choice (`sel_3of3`: the first-rebuild network of 9 Dec kept the revised selector's own first setting
 on every deck); eight decks (SPE10 MOD02-01 left out, Sleipner last), 125 runs, about 4 1/2 h, table in
-`TABLE.md` of its output folder (`bench_table.py`).
+`TABLE.md` of its output folder (`bench_table.py`). Its default launch is the pinned 32 ranks x 2 threads; on a machine
+where that does not fit it picks one that does (32 ranks unpinned, fewer ranks, or one serial process
+without mpirun), says so and records it in `nprocs.txt`; `NPROCS`, `THREADS`, `PIN` and `MPI_ARGS` override it.
+Iteration counts match the recorded runs only at 32 ranks.
 
 `run_revised_selector.sh` runs `sel_3of3` alone (11 runs, about 26 min, output folder
 `runs_revised_selector_<host>`) and writes the selector table with that column from the new runs and the
