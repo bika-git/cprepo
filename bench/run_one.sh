@@ -14,6 +14,23 @@
 #                                                 (never the tuned setting) + three-of-three neural abort model
 #   bench/run_one.sh <deck> custom                your own model files: AMG_MODEL and / or ABORT_MODEL
 #   bench/run_one.sh summary [pattern]            one line per run in RUNS_DIR
+# The arms of the SPE11A and SPE11B tables (bench_spe11_tables.sh) besides these:
+#   bench/run_one.sh <deck> amg_after_failure <set> <seed>    neural AMG model alone, acting only from the first
+#                                                             failed linear solve on
+#   bench/run_one.sh <deck> abort_after_failure <set> <seed>  neural abort model alone, acting only from the
+#                                                             first failed linear solve on
+#   bench/run_one.sh <deck> abort_unanimous <set>             three-of-three neural abort model alone
+#   bench/run_one.sh <deck> abort_unanimous_after_failure <set>
+#                                                             the same, acting only from the first failed
+#                                                             linear solve on
+#   bench/run_one.sh <deck> abort_majority <set>              two-of-three neural abort model alone
+#   bench/run_one.sh <deck> fixed <setting>                   one AMG setting at every rebuild, through a model
+#                                                             file (Flow's default after a failed linear solve)
+#   bench/run_one.sh <deck> fixed_abort <setting> <set>       the same + three-of-three neural abort model
+#   bench/run_one.sh <deck> plain <setting>                   Flow with the neural code switched off and one
+#                                                             AMG setting for the whole run (a linear-solver file)
+#   <setting>: pd<damping>_ct<target>, damping 1.0, 1.3 or 1.6, coarsening target 1200, 600 or 300 (Flow's
+#   default: pd1.0_ct1200).
 #
 # <deck>: a key of bench/decks.txt.  <set>: all5 (trained on Norne, SPE9, SPE11A, SPE11B and Smeaheia) or
 # no<DECK> (the same without that deck: noNORNE, noSPE9, noSPE11A, noSPE11B, noSMEAHEIA).  <seed>: 0, 1, 2.
@@ -29,12 +46,23 @@
 #   neural_choice  amg/learned_reliability_<set>.model  + abort/cnv_lodo_<set>_unanimous.model
 #   neural_choice_default_fallback
 #                  amg/learned_reliability_default_fallback_<set>.model + abort/cnv_lodo_<set>_unanimous.model
+#   amg_after_failure    amg/5in_lodo_<set>_p<seed + 1>.model
+#   abort_after_failure  abort/cnv_lodo_<set>_s<seed>.model
+#   abort_unanimous, abort_unanimous_after_failure   abort/cnv_lodo_<set>_unanimous.model
+#   abort_majority       abort/cnv_lodo_<set>_majority.model
+#   fixed                amg/fixed_<setting>.model
+#   fixed_abort          amg/fixed_<setting>.model + abort/cnv_lodo_<set>_unanimous.model
+#   plain                no model; the linear-solver file bench/linear_solver/<setting>.json
 #
 # Flow's settings; the arms differ in nothing else.  Every OPM_NEURAL_CPR_*, OPM_CPR_* and OPM_TIMESTEP_*
 # variable of the calling shell is unset first.
 #   no AMG model   OPM_NEURAL_CPR_DISABLE=1
 #   AMG model      OPM_NEURAL_CPR_WEIGHTS=<file> OPM_NEURAL_CPR_ACTIONS=amg OPM_NEURAL_CPR_MIN_GAIN=0.05
 #   abort model    OPM_CPR_ABORT_MODEL=<file> OPM_CPR_ABORT_THRESHOLD=0.95
+#   amg_after_failure    also OPM_NEURAL_CPR_AMG_AFTER_FAILURE=1
+#   abort_after_failure, abort_unanimous_after_failure   also OPM_CPR_ABORT_AFTER_FAILURE=1
+#   plain          also the Flow option --linear-solver=bench/linear_solver/<setting>.json: Flow's default
+#                  linear solver with only the damping and the coarsening target changed
 # Command line:  [mpirun <flags> -np <ranks>] flow --threads-per-process=<threads> [the deck's Flow options]
 #                --output-dir=<run folder> <deck file>          with OMP_NUM_THREADS=<threads>
 #
@@ -42,7 +70,8 @@
 # decks/), MODELS (default models/), RUNS_DIR (run folders), NPROCS, THREADS, PIN, MPI_ARGS (the launch:
 # bench/launch.sh), DECKS_TABLE (default bench/decks.txt), FLOW_LOCK (a lock file held during the run, to
 # share the machine with other queues), WAIT_QUIET (1, the default: wait until no other Flow runs on the
-# machine; 0: do not wait).
+# machine; 0: do not wait), TABLE_PY (the table script it updates when a run starts and ends; default
+# bench/table.py), CHECK_ONLY=1 (check the deck and the model files of the run, run nothing).
 #
 # In the run folder: Flow's output, flow.log, exit_code, run_info.txt (deck, binary, launch, models and
 # their checksums), env.txt (every OPM_ and OMP_ variable of the run), max_flow_procs (most Flow processes
@@ -69,7 +98,8 @@ md5_of() {
 run_name() {   # run_name <deck> <arm> [<set> [<seed>]]
     case "$2" in
         default)   if [[ "${3:-0}" == 0 ]]; then echo "${1}_default"; else echo "${1}_default_r$3"; fi ;;
-        amg|abort) echo "${1}_${2}_${3}_s${4}" ;;
+        amg|abort|amg_after_failure|abort_after_failure) echo "${1}_${2}_${3}_s${4}" ;;
+        fixed_abort) echo "${1}_${2}_${3}_${4}" ;;
         custom)    echo "${1}_custom" ;;
         *)         echo "${1}_${2}_${3}" ;;
     esac
@@ -102,7 +132,8 @@ if [[ "${1:-}" == __name__ ]]; then shift; run_name "$@"; exit 0; fi   # for run
 if (( $# < 2 )); then sed -n '2,/^set -u/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//'; exit 1; fi
 
 deck=$1 arm=$2 a3=${3:-} a4=${4:-}
-amg= abort= set=
+amg= abort= set= setting=
+extra_env=() extra_options=()   # arm-specific switches and Flow options
 
 # ---- the deck
 deck_path=$(deck_field "$deck" 4)
@@ -129,10 +160,38 @@ case "$arm" in
             *)             amg=$M/amg/learned_reliability_default_fallback_${set}.model ;;
         esac
         abort=$M/abort/cnv_lodo_${set}_unanimous.model ;;
+    amg_after_failure|abort_after_failure)
+        set=$a3
+        [[ -n "$set" && "$a4" =~ ^[0-9]+$ ]] || { echo "arm $arm needs a model set and a seed: $0 $deck $arm <set> <seed>" >&2; exit 1; }
+        if [[ "$arm" == amg_after_failure ]]; then
+            amg=$M/amg/5in_lodo_${set}_p$((a4 + 1)).model; extra_env=(OPM_NEURAL_CPR_AMG_AFTER_FAILURE=1)
+        else
+            abort=$M/abort/cnv_lodo_${set}_s$a4.model; extra_env=(OPM_CPR_ABORT_AFTER_FAILURE=1)
+        fi ;;
+    abort_unanimous|abort_unanimous_after_failure|abort_majority)
+        set=$a3
+        [[ -n "$set" ]] || { echo "arm $arm needs a model set: $0 $deck $arm <set>" >&2; exit 1; }
+        if [[ "$arm" == abort_majority ]]; then abort=$M/abort/cnv_lodo_${set}_majority.model
+        else abort=$M/abort/cnv_lodo_${set}_unanimous.model; fi
+        if [[ "$arm" == abort_unanimous_after_failure ]]; then extra_env=(OPM_CPR_ABORT_AFTER_FAILURE=1); fi ;;
+    fixed|fixed_abort|plain)
+        setting=$a3
+        [[ "$setting" =~ ^pd(1\.0|1\.3|1\.6)_ct(1200|600|300)$ ]] || { echo "arm $arm needs a setting pd<damping>_ct<target> (damping 1.0, 1.3, 1.6; target 1200, 600, 300): $0 $deck $arm <setting>${a4:+ <set>}" >&2; exit 1; }
+        case "$arm" in
+            fixed) amg=$M/amg/fixed_${setting}.model ;;
+            fixed_abort)
+                set=$a4
+                [[ -n "$set" ]] || { echo "arm fixed_abort needs a setting and a model set: $0 $deck fixed_abort <setting> <set>" >&2; exit 1; }
+                amg=$M/amg/fixed_${setting}.model; abort=$M/abort/cnv_lodo_${set}_unanimous.model ;;
+            plain)
+                f=$BENCH_DIR/linear_solver/$setting.json
+                [[ -s "$f" ]] || { echo "linear-solver file not found: $f" >&2; exit 1; }
+                extra_options=(--linear-solver="$f") ;;
+        esac ;;
     custom)
         amg=${AMG_MODEL:-}; abort=${ABORT_MODEL:-}
         [[ -n "$amg$abort" ]] || { echo "arm custom needs AMG_MODEL and / or ABORT_MODEL" >&2; exit 1; } ;;
-    *) echo "unknown arm $arm (default, amg, abort, pure_neural, neural_choice, neural_choice_default_fallback, custom)" >&2; exit 1 ;;
+    *) echo "unknown arm $arm (default, amg, abort, pure_neural, neural_choice, neural_choice_default_fallback, custom; for the SPE11 tables: amg_after_failure, abort_after_failure, abort_unanimous, abort_unanimous_after_failure, abort_majority, fixed, fixed_abort, plain)" >&2; exit 1 ;;
 esac
 for f in "$amg" "$abort"; do
     [[ -z "$f" ]] && continue
@@ -140,6 +199,8 @@ for f in "$amg" "$abort"; do
     [[ -s "$f.meta" ]] || echo "note: $f has no .meta file beside it: Flow reads it with its default input layout" >&2
 done
 [[ -x "$FLOW" ]] || { echo "flow binary not found: $FLOW (run setup_bench_env.sh, or set FLOW)" >&2; exit 1; }
+[[ "${CHECK_ONLY:-0}" == 1 ]] && exit 0
+TABLE_PY=${TABLE_PY:-$BENCH_DIR/table.py}
 
 # ---- the launch
 fit_launch || exit 1
@@ -205,9 +266,11 @@ mkdir -p "$dir"; rm -f "$dir/exit_code" "$dir/max_flow_procs"
         echo "host: $(hostname -s), 1 process x $THREADS threads, without mpirun"
     fi
     for f in "$amg" "$abort"; do [[ -n "$f" ]] && echo "model: $f ($(md5_of <"$f"))"; done
+    for o in ${extra_options[@]+"${extra_options[@]}"}; do echo "Flow option: $o"; done
+    for e in ${extra_env[@]+"${extra_env[@]}"}; do echo "switch: $e"; done
 } >"$dir/run_info.txt"
 touch "$dir/.running"
-python3 "$BENCH_DIR/table.py" "$OUT" >/dev/null 2>&1 || true   # TABLE.md: name the run
+python3 "$TABLE_PY" "$OUT" >/dev/null 2>&1 || true   # TABLE.md: name the run
 (   maxn=0
     while [[ -e "$dir/.running" ]] && kill -0 $$ 2>/dev/null; do   # (ends with this script, e.g. on Ctrl-C)
         n=$(flow_procs)
@@ -225,6 +288,7 @@ status=0
     if [[ -n "$abort" ]]; then
         export OPM_CPR_ABORT_MODEL="$abort" OPM_CPR_ABORT_THRESHOLD=0.95
     fi
+    for e in ${extra_env[@]+"${extra_env[@]}"}; do export "${e?}"; done
     env | grep -E '^(OPM_|OMP_)' | sort >"$dir/env.txt"
     # the command line: [timeout ...] [mpirun <flags> -np N] flow ...  (one array, never empty: bash
     # before 4.4, as on macOS, takes an empty array under set -u for an unset variable)
@@ -236,6 +300,7 @@ status=0
     cmd+=("$FLOW" --threads-per-process="$THREADS")
     # shellcheck disable=SC2206
     cmd+=($deck_options)
+    cmd+=(${extra_options[@]+"${extra_options[@]}"})
     "${cmd[@]}" --output-dir="$dir" "$deck_path" >"$dir/flow.log" 2>&1
 ) || status=$?
 rm -f "$dir/.running"; kill "$watcher" 2>/dev/null; wait "$watcher" 2>/dev/null
@@ -243,5 +308,5 @@ echo "$status" >"$dir/exit_code"
 echo "end $(date '+%F %T')" >>"$dir/run_info.txt"
 if [[ -n "$FLOW_LOCK" ]]; then flock -u 9; exec 9>&-; fi
 summary_dir "$dir"
-python3 "$BENCH_DIR/table.py" "$OUT" >/dev/null 2>&1 || true   # TABLE.md: add the result
+python3 "$TABLE_PY" "$OUT" >/dev/null 2>&1 || true   # TABLE.md: add the result
 exit "$status"

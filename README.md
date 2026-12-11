@@ -9,7 +9,8 @@ Two small neural models steer parts of OPM Flow's solver while a simulation runs
 This branch holds what is needed to
 
 1. run the table that compares Flow's default with five ways of using the models, on eight decks
-   (`bench_neural_cpr_table.sh`);
+   (`bench_neural_cpr_table.sh`), and the two tables of SPE11A and SPE11B with every model variant and
+   fixed AMG setting (`bench_spe11_tables.sh`);
 2. try the models on a deck of your own (`tools/compare_neural_cpr.sh`, `tools/run_neural_cpr.sh`);
 3. retrain every model from the recorded Flow runs (`tools/train_neural_cpr.sh`).
 
@@ -93,6 +94,32 @@ of SPE9, Norne and Smeaheia are "—". In all: 24 default runs, 39 AMG, 39 abort
 choice, 10 Neural choice with the fallback to Flow default only.
 `models/README.md` lists the model files; the top of `bench/run_one.sh` lists Flow's settings for each arm.
 
+## The SPE11A and SPE11B tables
+
+```bash
+DRY_RUN=1 ./bench_spe11_tables.sh                       # checks everything, prints the plan
+nohup ./bench_spe11_tables.sh > spe11.out 2>&1 &        # 98 runs, about 4 1/2 h at 32 ranks x 2 threads
+```
+
+One table per deck, seen (`all5`) and unseen (`noSPE11A`, `noSPE11B`) side by side, each cell the wall time
+with its change against Flow's default and the Newton and linear iterations, failed attempts and give-ups:
+
+| Section | Rows |
+|---|---|
+| Flow default | three runs |
+| Neural choice | Neural choice; Neural choice (Fallback to Flow default only) |
+| Pure neural | the Seed 0 neural AMG model + the three-of-three neural abort model |
+| Abort alone | three-of-three; two-of-three; each seed; each seed and the three-of-three model waiting for the first linear-solver failure |
+| AMG alone | each seed from the first time step; each seed waiting for the first linear-solver failure |
+| Fixed AMG + abort | damping 1.3 / target 1200 and 1.6 / 600 at every rebuild + the three-of-three neural abort model |
+| Fixed AMG, no model | 1.3 / 1200 through a model file; plain Flow with one AMG setting for the whole run (five settings per deck) |
+
+The output folder `tmp/spe11_tables_<host>` holds `TABLE_SPE11A.md` and `TABLE_SPE11B.md` (the best values
+in red; also as `.html`, and as `_chat.md` with a red dot instead of colour), `table_spe11a.csv`,
+`table_spe11b.csv` and `TABLE.md` (both tables and every run). `DECK_LIST=spe11a` runs one deck;
+`DEFAULT_RUNS=1 SEEDS=0` is the quick version (62 runs, about 2 3/4 h). Launch and settings as for
+`bench_neural_cpr_table.sh`.
+
 ## A deck of your own
 
 Any deck of your own is in no training set: the models (`all5`) are used on it as on an unseen deck.
@@ -116,8 +143,8 @@ attempts, give-ups and AMG picks. `--help` lists the options of both (`--np`, `-
 
 It unpacks the recorded Flow output of the training runs (`train/data/`, 14 MB), checks every file against
 its checksum, trains the 18 neural AMG models and the 18 neural abort models, builds the six three-of-three
-abort models and the six AMG models with a learned fallback from them (three for each Neural choice column),
-and compares all 48 with `models/`.
+and the six two-of-three abort models, the two fixed AMG settings of the SPE11 tables and the six AMG models
+with a learned fallback (three for each Neural choice column), and compares all 56 with `models/`.
 With numpy 1.26.4 and scipy 1.11.4 (`train/requirements.txt`) they come out byte for byte. With another
 numpy or BLAS library the abort models still do, but the AMG models can come out with other weights; the
 script names the files that differ and by how much. The new models are in `tmp/train_neural_cpr/models`;
@@ -152,6 +179,7 @@ where it fits. On another machine the scripts pick a launch that fits and say so
 ```
 setup_bench_env.sh          builds Flow with the neural CPR code, fetches the decks
 bench_neural_cpr_table.sh   the table: 135 Flow runs on eight decks
+bench_spe11_tables.sh       the SPE11A and SPE11B tables: 98 Flow runs
 tools/
   compare_neural_cpr.sh     Flow's default against the models on a deck of your own
   run_neural_cpr.sh         one Flow run with the models on a deck of your own
@@ -163,20 +191,24 @@ bench/
   launch.sh                 how Flow is launched (ranks, threads, pinning), fitted to the machine
   own_deck.sh               what the two own-deck scripts share
   table.py                  writes TABLE.md from the runs
+  spe11_tables.py           writes the SPE11A and SPE11B tables from the runs of bench_spe11_tables.sh
+  linear_solver/            the linear-solver files of the plain-Flow rows (one AMG setting each)
   evict_cache.py            drops the page cache of earlier output before a run (Linux)
 docs/
   models.md                 how the two models work
   results_analysis.md       what the table shows, and why
 models/
   README.md  md5.txt        what the models are; their checksums
-  amg/                      24 neural AMG models
-  abort/                    24 neural abort models
+  amg/                      24 neural AMG models and 2 fixed AMG settings as model files
+  abort/                    30 neural abort models
 train/
   README.md                 the training data and the recipes
   data/                     training_data.tar.xz (recorded Flow output), MANIFEST.sha256
   requirements.txt          the numpy and scipy versions that give the models of models/ byte for byte
   train.sh                  trains the neural AMG and abort models
   build_unanimous_abort.py  builds the three-of-three abort models
+  build_majority_abort.py   builds the two-of-three abort models
+  build_fixed_amg.py        builds the fixed AMG settings as model files
   train_reliability_selector.py   trains the AMG models with a learned fallback
   states/  training_windows.csv   its inputs
   training.json             its fitted values for the models in models/

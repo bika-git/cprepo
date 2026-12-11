@@ -1,7 +1,7 @@
 # The neural models of the table
 
-48 model files, each with a `.meta` file beside it that tells Flow the model's inputs. `md5.txt` lists the
-checksum of all 96 files; `python3 train/check_models.py models` checks them.
+56 model files, each with a `.meta` file beside it that tells Flow the model's inputs. `md5.txt` lists the
+checksum of all 112 files; `python3 train/check_models.py models` checks them.
 
 ## Model sets
 
@@ -25,6 +25,8 @@ with `all5` they are unseen decks.
 | `abort/cnv_lodo_<set>_unanimous.model` | **three-of-three neural abort model**: the three abort seed models of the set in one file, which returns the lowest of their three outputs, so Flow gives up only when all three agree. Nothing is trained: the seeds' weights are copied. | 6 |
 | `amg/learned_reliability_<set>.model` | **neural AMG model with a learned fallback** ("Neural choice" in the table): the Seed 0 neural AMG model of the set, weights unchanged, with three more inputs that say whether the linear system looks like one of the training decks. On a familiar system it answers as the Seed 0 model; on an unfamiliar one it picks between a fixed setting (damping 1.3, target 1200) and Flow's default setting. Sets `all5`, `noSPE11A`, `noSPE11B` only. | 3 |
 | `amg/learned_reliability_default_fallback_<set>.model` | **neural AMG model with the fallback to Flow default only** ("Neural choice (Fallback to Flow default only)" in the table): `learned_reliability_<set>` with the fixed setting taken out of its last layer. On a familiar system it answers as the Seed 0 model, as `learned_reliability_<set>` does; on an unfamiliar one it always takes Flow's default setting. Nothing is trained. Sets `all5`, `noSPE11A`, `noSPE11B` only. | 3 |
+| `abort/cnv_lodo_<set>_majority.model` | **two-of-three neural abort model** (SPE11 tables): the three abort seed models of the set in one file, which returns the median of their three outputs, so Flow gives up when at least two agree. Nothing is trained. | 6 |
+| `amg/fixed_pd1.3_ct1200.model`, `amg/fixed_pd1.6_ct600.model` | **fixed AMG setting as a model file** (SPE11 tables): recommends damping 1.3 / target 1200 (the fixed setting of Neural choice's fallback) or 1.6 / 600 at every rebuild, whatever the solver's state; Flow takes its default setting after a failed linear solve, as with the neural AMG models. Nothing is trained. | 2 |
 
 ## The arms of the table
 
@@ -40,9 +42,25 @@ with `all5` they are unseen decks.
 Every model acts from the first time step. Flow's settings for each arm are listed at the top of
 `bench/run_one.sh`.
 
+The SPE11A and SPE11B tables (`bench_spe11_tables.sh`) run these arms and eight more:
+
+| Arm (`bench/run_one.sh`) | Row | Neural AMG model | Neural abort model |
+|---|---|---|---|
+| `amg_after_failure <set> <seed>` | AMG seed, waits for the first linear-solver failure | `amg/5in_lodo_<set>_p<seed + 1>` | none |
+| `abort_after_failure <set> <seed>` | Abort seed, waits for the first linear-solver failure | none | `abort/cnv_lodo_<set>_s<seed>` |
+| `abort_unanimous <set>` | Abort 3/3 | none | `abort/cnv_lodo_<set>_unanimous` |
+| `abort_unanimous_after_failure <set>` | Abort 3/3, waits for the first linear-solver failure | none | `abort/cnv_lodo_<set>_unanimous` |
+| `abort_majority <set>` | Abort 2 of 3 | none | `abort/cnv_lodo_<set>_majority` |
+| `fixed_abort <setting> <set>` | Fixed 1.3/1200 or 1.6/600 + 3/3 abort | `amg/fixed_<setting>` | `abort/cnv_lodo_<set>_unanimous` |
+| `fixed <setting>` | 1.3/1200 at every rebuild, through a model file | `amg/fixed_<setting>` | none |
+| `plain <setting>` | Plain Flow, one AMG setting (`bench/linear_solver/<setting>.json`) | none: the neural code is switched off | none |
+
+"Waits for the first linear-solver failure": the model acts only from the first failed linear solve of the
+run on. `<setting>`: `pd<damping>_ct<target>`, e.g. `pd1.6_ct600`.
+
 ## Where they come from
 
-`./tools/train_neural_cpr.sh` retrains all 48 from the recorded Flow runs in `train/data/` and compares the result
+`./tools/train_neural_cpr.sh` retrains all 56 from the recorded Flow runs in `train/data/` and compares the result
 with `md5.txt`; `train/README.md` describes the data and the recipes. The models need Flow built from the
 opm-simulators commit that `setup_bench_env.sh` pins (the neural code is part of that branch, not of
 upstream OPM).

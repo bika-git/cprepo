@@ -443,6 +443,8 @@ echo "  The table, quick (67 runs, about 2 1/2 h at 32 ranks x 2 threads; DRY_RU
 echo "    DEFAULT_RUNS=1 SEEDS=0 ./bench_neural_cpr_table.sh"
 echo "  The full table of the paper (135 runs, about 5 h):"
 echo "    ./bench_neural_cpr_table.sh"
+echo "  The SPE11A and SPE11B tables (98 runs, about 4 1/2 h):"
+echo "    ./bench_spe11_tables.sh"
 echo ""
 echo "  Flow's default against the neural models on a deck of your own:"
 echo "    ./tools/compare_neural_cpr.sh --deck /path/to/CASE.DATA"

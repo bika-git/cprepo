@@ -23,6 +23,10 @@
 #   PRINT_ALL=1   print the whole TABLE.md at the end, not only the table
 #   VERBOSE=1     also print every run's iterations, failed attempts and AMG picks (default: one
 #                 line per run: status, deck, arm, time)
+#   JOB_LIST      a file with the runs to make, one per line, as bench/run_one.sh takes them ("<deck> <arm>
+#                 [<set or setting> [<seed or set>]]"), in run order; in place of DECK_LIST, ARMS, SEEDS and
+#                 DEFAULT_RUNS (bench_spe11_tables.sh uses it)
+#   TABLE_PY      the table script (default bench/table.py; bench_spe11_tables.sh: bench/spe11_tables.py)
 #   FLOW, DECKS, MODELS, NPROCS, THREADS, PIN, MPI_ARGS, DECKS_TABLE, FLOW_LOCK, WAIT_QUIET: bench/run_one.sh
 #   and bench/launch.sh
 # In OUT: runs/ (one folder per run), TABLE.md (the table and every run, rewritten when a run starts and
@@ -50,6 +54,14 @@ export RUNS_DIR=$OUT/runs FLOW_LOCK=${FLOW_LOCK:-}
 JOBS_FILE=$OUT/jobs.txt
 QUEUE_LOG=$OUT/queue.log
 M=$MODELS
+JOB_LIST=${JOB_LIST:-}
+export TABLE_PY=${TABLE_PY:-$BENCH_DIR/table.py}
+LISTED=()   # the runs of JOB_LIST
+if [[ -n "$JOB_LIST" ]]; then
+    [[ -s "$JOB_LIST" ]] || { echo "ERROR: JOB_LIST: no such file, or empty: $JOB_LIST" >&2; exit 1; }
+    while IFS= read -r line; do [[ -n "${line// /}" ]] && LISTED+=("$line"); done <"$JOB_LIST"
+    DECK_LIST=$(for j in "${LISTED[@]}"; do echo "${j%% *}"; done | awk '!seen[$0]++' | tr '\n' ' ')
+fi
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 log() { echo "$(date '+%F %T') $*" | tee -a "$QUEUE_LOG"; }
@@ -68,9 +80,11 @@ single_model() {   # the AMG model file of a one-model-per-set arm
 
 # ---- checks before the first run
 [[ -x "$FLOW" ]] || die "flow binary not found: $FLOW (run setup_bench_env.sh, or set FLOW)"
-for a in $ARMS; do [[ " $ALL_ARMS " == *" $a "* ]] || die "unknown arm $a (known: $ALL_ARMS)"; done
-[[ "$DEFAULT_RUNS" =~ ^[0-9]+$ ]] || die "DEFAULT_RUNS must be a number"
-for i in $SEEDS; do [[ "$i" =~ ^[0-9]+$ ]] || die "SEEDS must be numbers (0, 1, 2)"; done
+if [[ -z "$JOB_LIST" ]]; then
+    for a in $ARMS; do [[ " $ALL_ARMS " == *" $a "* ]] || die "unknown arm $a (known: $ALL_ARMS)"; done
+    [[ "$DEFAULT_RUNS" =~ ^[0-9]+$ ]] || die "DEFAULT_RUNS must be a number"
+    for i in $SEEDS; do [[ "$i" =~ ^[0-9]+$ ]] || die "SEEDS must be numbers (0, 1, 2)"; done
+fi
 for d in $DECK_LIST; do
     f=$(deck_field "$d" 4)
     [[ -n "$f" ]] || die "unknown deck $d (known: $(deck_keys | tr '\n' ' '))"
@@ -79,6 +93,7 @@ for d in $DECK_LIST; do
     if [[ "$d" == sleipner && ! -f "$(dirname "$f")/Sleipner_Reference_Model_cleaned.grdecl" ]]; then
         die "Sleipner's grid is not unpacked: gunzip -k $(dirname "$f")/Sleipner_Reference_Model_cleaned.grdecl.gz"
     fi
+    [[ -z "$JOB_LIST" ]] || continue
     for s in $(sets_of "$d"); do
         for i in $SEEDS; do
             if has_arm amg; then f=$M/amg/5in_lodo_${s}_p$((i + 1)).model; [[ -s "$f" && -s "$f.meta" ]] || die "model missing: $f"; fi
@@ -89,7 +104,12 @@ for d in $DECK_LIST; do
         fi
     done
 done
+for j in ${LISTED[@]+"${LISTED[@]}"}; do   # JOB_LIST: the deck, arm and model files of every run
+    # shellcheck disable=SC2086
+    msg=$(CHECK_ONLY=1 "$BENCH_DIR/run_one.sh" $j 2>&1) || die "JOB_LIST run '$j': $msg"
+done
 for a in $SINGLE_ARMS; do   # the all5 model must be there; hold-out models where they exist
+    [[ -z "$JOB_LIST" ]] || break
     has_arm "$a" || continue
     f=$(single_model "$a" all5); [[ -s "$f" && -s "$f.meta" ]] || die "model missing: $f"
     for d in $DECK_LIST; do
@@ -128,23 +148,32 @@ wall_of() {   # setup + simulation time of a finished run, from its flow.log
     awk '/Setup time:/ && s == "" { s = $3 } /Simulation time:/ && t == "" { t = $3 }
          END { if (t != "") printf "%.1f s", s + t }' "$1/flow.log" 2>/dev/null
 }
+setting_words() { local x=${1#pd}; echo "${x%_ct*}/${x#*_ct}"; }   # pd1.3_ct1200 -> 1.3/1200
 what_of() {   # "deck: <deck>  arm: <arm>" of a run, for the screen
-    local d=$1 a=$2 s=${3:-} i=${4:-} w held
+    local d=$1 a=$2 s=${3:-} i=${4:-} w held set=${3:-}
     case "$a" in
-        default)       w="Flow default, run $(( ${s:-0} + 1 ))" ;;
+        default)       w="Flow default, run $(( ${s:-0} + 1 ))"; set= ;;
         amg)           w="AMG" ;;
         pure_neural)   w="pure neural" ;;
         neural_choice) w="neural choice" ;;
         neural_choice_default_fallback) w="neural choice, default fallback" ;;
+        amg_after_failure)             w="AMG after a failure" ;;
+        abort_after_failure)           w="abort after a failure" ;;
+        abort_unanimous)               w="abort 3/3" ;;
+        abort_unanimous_after_failure) w="abort 3/3 after a failure" ;;
+        abort_majority)                w="abort 2 of 3" ;;
+        fixed)         w="fixed AMG $(setting_words "$s")"; set= ;;
+        fixed_abort)   w="fixed AMG $(setting_words "$s") + abort 3/3"; set=$i; i= ;;
+        plain)         w="plain Flow $(setting_words "$s")"; set= ;;
         *)             w=$a ;;
     esac
-    if [[ "$a" != default ]]; then
+    if [[ -n "$set" ]]; then
         held=$(deck_field "$d" 3)
-        if [[ "$s" != all5 ]]; then w+=", unseen"
+        if [[ "$set" != all5 ]]; then w+=", unseen"
         elif [[ -n "$held" && "$held" != - ]]; then w+=", seen"
         else w+=", test deck"; fi
-        if [[ -n "$i" ]]; then w+=", seed $i"; fi
     fi
+    if [[ -n "$i" ]]; then w+=", seed $i"; fi
     printf 'deck: %-11s arm: %-42s' "$d" "$w"
 }
 # The screen: one line per run, "[n/total]  <status>  deck: <deck>  arm: <arm>  <time>", the status
@@ -211,14 +240,22 @@ jobs_of() {   # the runs of a deck, in order: calls "$1" (plan or job) for each
     done
 }
 
-log "neural CPR table: decks '$DECK_LIST', arms '$ARMS', seeds '$SEEDS', $DEFAULT_RUNS default run$( (( DEFAULT_RUNS == 1 )) || echo s) per deck"
+if [[ -n "$JOB_LIST" ]]; then log "neural CPR runs: ${#LISTED[@]} runs listed in $JOB_LIST (decks $DECK_LIST)"
+else log "neural CPR table: decks '$DECK_LIST', arms '$ARMS', seeds '$SEEDS', $DEFAULT_RUNS default run$( (( DEFAULT_RUNS == 1 )) || echo s) per deck"; fi
 log "flow $FLOW ($({ md5sum <"$FLOW" || md5 -q <"$FLOW"; } 2>/dev/null | cut -c1-32)), models $MODELS, output $OUT"
 log "launch: $LAUNCH${OMP_PLACES:+, OMP_PLACES=$OMP_PLACES OMP_PROC_BIND=${OMP_PROC_BIND:-}}"
-for d in $DECK_LIST; do jobs_of plan "$d"; jobs_of count "$d"; done   # the whole plan first: TABLE.md counts against it
+# shellcheck disable=SC2086
+if [[ -n "$JOB_LIST" ]]; then   # the whole plan first: TABLE.md counts against it
+    for j in "${LISTED[@]}"; do plan $j; count; done
+else
+    for d in $DECK_LIST; do jobs_of plan "$d"; jobs_of count "$d"; done
+fi
 (( DRY_RUN == 1 )) || log "$TOTAL runs, one line each (details of every run: $QUEUE_LOG; the table: $OUT/TABLE.md)"
-for d in $DECK_LIST; do jobs_of job "$d"; done
+# shellcheck disable=SC2086
+if [[ -n "$JOB_LIST" ]]; then for j in "${LISTED[@]}"; do job $j; done
+else for d in $DECK_LIST; do jobs_of job "$d"; done; fi
 if (( DRY_RUN == 1 )); then
     echo "planned runs: $(grep -c . "$JOBS_FILE")"; rm -f "$JOBS_FILE"; exit 0
 fi
-python3 "$BENCH_DIR/table.py" "$OUT" "$([[ "${PRINT_ALL:-0}" == 1 ]] && echo --print-all || echo --print)" || die "the runs are done, but bench/table.py failed (python3?): rerun it with $OUT"
+python3 "$TABLE_PY" "$OUT" "$([[ "${PRINT_ALL:-0}" == 1 ]] && echo --print-all || echo --print)" || die "the runs are done, but $TABLE_PY failed (python3?): rerun it with $OUT"
 log "done: table and every run in $OUT/TABLE.md"
