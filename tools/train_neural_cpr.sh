@@ -14,8 +14,9 @@
 #   3. train/build_unanimous_abort.py: the six three-of-three neural abort models, from the abort models
 #      of step 2 (nothing is trained: the three seeds' weights in one file)
 #   4. train/train_reliability_selector.py: the three neural AMG models with a learned fallback ("Neural
-#      choice"), from the Seed 0 AMG models of step 2, train/states/ and train/training_windows.csv
-#   5. train/check_models.py: compares the 45 new models and their .meta files with models/md5.txt
+#      choice"), from the Seed 0 AMG models of step 2, train/states/ and train/training_windows.csv, and the
+#      three with the fallback to Flow default only (the same models, the fixed setting taken out)
+#   5. train/check_models.py: compares the 48 new models and their .meta files with models/md5.txt
 # train/README.md says where each part of the data comes from.
 #
 # Output: OUT (default tmp/train_neural_cpr): models/ (the new models), logs/ (one training log per model),
@@ -24,7 +25,7 @@
 # The table with the new models: MODELS=OUT/models ./bench_neural_cpr_table.sh
 #
 # Needs bash and python3 (3.8 or later) with numpy and scipy.  With numpy 1.26.4 and scipy 1.11.4
-# (train/requirements.txt) the 45 models come out byte for byte as in models/.  With another numpy or BLAS
+# (train/requirements.txt) the 48 models come out byte for byte as in models/.  With another numpy or BLAS
 # library the neural AMG models can come out with other weights (train/README.md); step 5 then names the
 # files and the size of the difference, and the exit code is 2.
 # Exit code: 0 = every model identical, 2 = trained, but some files differ, 1 = a step failed.
@@ -56,7 +57,7 @@ WORK=$OUT/data OUT=$OUT "$T/train.sh" || die "step 2 failed: see the messages ab
 log "step 3 of 5: six three-of-three neural abort models"
 python3 "$T/build_unanimous_abort.py" "$OUT/models/abort" || die "step 3 failed"
 
-log "step 4 of 5: three neural AMG models with a learned fallback"
+log "step 4 of 5: six neural AMG models with a learned fallback (three with the fallback to Flow default only)"
 python3 "$T/train_reliability_selector.py" "$OUT/models/amg" "$OUT/training.json" || die "step 4 failed"
 
 log "step 5 of 5: the new models against models/md5.txt"

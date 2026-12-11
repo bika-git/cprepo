@@ -23,12 +23,16 @@ every run with its iteration counts).  Your deck is in no training set: the mode
 Norne, SPE9, SPE11A, SPE11B and Smeaheia) are used on it as on an unseen deck.
 
   --deck PATH         the deck
-  --arms "LIST"       arms to run (default: "amg abort pure_neural neural_choice")
+  --arms "LIST"       arms to run (default: all five,
+                      "amg abort pure_neural neural_choice neural_choice_default_fallback")
                         amg            neural AMG model alone, per seed
                         abort          neural abort model alone, per seed
                         pure_neural    Seed 0 neural AMG model + three-of-three neural abort model
                         neural_choice  neural AMG model with a learned fallback
                                        + three-of-three neural abort model
+                        neural_choice_default_fallback
+                                       the same, except that on a system unlike the training decks
+                                       it always takes Flow's default setting
   --seeds "LIST"      seeds of amg and abort (default: "0"; the table of the paper: "0 1 2")
   --default-runs N    runs of Flow's default (default: 1; the table of the paper: 3)
   --flow PATH         Flow binary (default: build/opm-simulators/bin/flow)
@@ -40,13 +44,13 @@ Norne, SPE9, SPE11A, SPE11B and Smeaheia) are used on it as on an unseen deck.
   -h, --help          this text
 
 Everything after "--" is added to Flow's command line, in every run.
-With the defaults: 5 runs.  The same output folder again (--out) skips the runs that are done, so seeds
+With the defaults: 6 runs.  The same output folder again (--out) skips the runs that are done, so seeds
 and default runs can be added later.  In the output folder: TABLE.md (what is printed at the end), runs/.
 Wall times compare only between runs on a machine that is otherwise idle.
 EOF2
 }
 
-ARMS=${ARMS:-amg abort pure_neural neural_choice}
+ARMS=${ARMS:-amg abort pure_neural neural_choice neural_choice_default_fallback}
 SEEDS=${SEEDS:-0}
 DEFAULT_RUNS=${DEFAULT_RUNS:-1}
 DRY_RUN=${DRY_RUN:-0}

@@ -8,7 +8,7 @@ Two small neural models steer parts of OPM Flow's solver while a simulation runs
 
 This branch holds what is needed to
 
-1. run the table that compares Flow's default with four ways of using the models, on eight decks
+1. run the table that compares Flow's default with five ways of using the models, on eight decks
    (`bench_neural_cpr_table.sh`);
 2. try the models on a deck of your own (`tools/compare_neural_cpr.sh`, `tools/run_neural_cpr.sh`);
 3. retrain every model from the recorded Flow runs (`tools/train_neural_cpr.sh`).
@@ -28,14 +28,14 @@ git clone -b neural-cpr-paper-v1 https://github.com/bika-git/cprepo.git
 cd cprepo
 ./setup_bench_env.sh                     # once: builds Flow with the neural CPR code, fetches the decks
 DRY_RUN=1 ./bench_neural_cpr_table.sh    # checks Flow, decks, models and the launch; prints the plan
-DEFAULT_RUNS=1 SEEDS=0 nohup ./bench_neural_cpr_table.sh > table.out 2>&1 &    # quick table, about 2 h
+DEFAULT_RUNS=1 SEEDS=0 nohup ./bench_neural_cpr_table.sh > table.out 2>&1 &    # quick table, about 2 1/2 h
 ```
 
 The quick table runs everything once: one Flow default run per deck, seed 0 of the AMG and abort models,
-57 runs, about 2 h at 32 ranks x 2 threads (Sleipner, about 50 min, runs last). Run to run, the wall time
+67 runs, about 2 1/2 h at 32 ranks x 2 threads (Sleipner, about 1 h, runs last). Run to run, the wall time
 of the same run varies by 1-5 %, so with one run per arm smaller differences cannot be told from noise.
-The full table of the paper, three default runs per deck and three seeds (125 runs, about 4 1/2 h, Sleipner
-about 1 3/4 h, about 70 GB of Flow output):
+The full table of the paper, three default runs per deck and three seeds (135 runs, about 5 h, Sleipner
+about 2 h, about 75 GB of Flow output):
 
 ```bash
 nohup ./bench_neural_cpr_table.sh > table.out 2>&1 &
@@ -51,13 +51,13 @@ A one-minute check before the long run, on the smallest deck:
 DECK_LIST=spe9 SEEDS=0 DEFAULT_RUNS=1 OUT=tmp/check ./bench_neural_cpr_table.sh
 ```
 
-At 32 ranks, with Flow built by `setup_bench_env.sh` on a machine whose BLAS is OpenBLAS, its eight runs
+At 32 ranks, with Flow built by `setup_bench_env.sh` on a machine whose BLAS is OpenBLAS, its nine runs
 take these iterations (the "Every run" part of `tmp/check/TABLE.md`):
 
 | Run | Newton | Linear |
 |---|---:|---:|
 | `spe9_default`, `spe9_abort_all5_s0`, `spe9_abort_noSPE9_s0`, `spe9_amg_noSPE9_s0`, `spe9_pure_neural_noSPE9` | 234 | 432 |
-| `spe9_amg_all5_s0`, `spe9_pure_neural_all5`, `spe9_neural_choice_all5` | 234 | 418 |
+| `spe9_amg_all5_s0`, `spe9_pure_neural_all5`, `spe9_neural_choice_all5`, `spe9_neural_choice_default_fallback_all5` | 234 | 418 |
 
 `setup_bench_env.sh` needs git, cmake, make, MPI (Open MPI or MPICH), Python 3 and the libraries an OPM
 build needs, Zoltan among them (Ubuntu: `libtrilinos-zoltan-dev`; macOS: `brew install trilinos`). It pins
@@ -66,7 +66,7 @@ need bash and python3 (3.8 or later, standard library only).
 
 ## What the table compares
 
-Per deck: Flow's default (the neural code switched off; three runs) and four arms.
+Per deck: Flow's default (the neural code switched off; three runs) and five arms.
 
 | Column | What runs | Runs |
 |---|---|---|
@@ -75,6 +75,7 @@ Per deck: Flow's default (the neural code switched off; three runs) and four arm
 | abort alone | neural abort model alone | 3 seeds |
 | Pure neural | the Seed 0 neural AMG model + the three-of-three neural abort model (gives up only when all three abort seed models agree) | 1 |
 | Neural choice | neural AMG model with a learned fallback (the Seed 0 model where the linear system looks like a training deck, else a fixed setting or Flow's default) + the three-of-three neural abort model | 1 |
+| Neural choice (Fallback to Flow default only) | the same, except that where the linear system does not look like a training deck it always takes Flow's default setting, never the fixed tuned setting (damping 1.3, coarsening target 1200) + the three-of-three neural abort model; elsewhere it repeats Neural choice | 1 |
 
 A cell is the change of the wall time, with the change of the Newton iterations in brackets, against
 Flow's default on the same machine with the same launch, in per cent. Wall time = Flow's setup time +
@@ -87,8 +88,9 @@ The models were trained on five decks, and once more with each of the five left 
 | Norne, SPE9, SPE11A, SPE11B, Smeaheia | Training decks: a **seen** and an **unseen** row | seen: `all5`, trained on all five. unseen: the set trained without the deck (`noNORNE`, ...). |
 | SPE10 MOD01-01, Norne MSW, Sleipner | Test decks: one **unseen** row | `all5`; the deck is in no training set |
 
-Neural choice has hold-out models for SPE11A and SPE11B only, so its cell in the unseen rows of SPE9, Norne
-and Smeaheia is "—". In all: 24 default runs, 39 AMG, 39 abort, 13 pure neural, 10 Neural choice.
+Both Neural choice columns have hold-out models for SPE11A and SPE11B only, so their cells in the unseen rows
+of SPE9, Norne and Smeaheia are "—". In all: 24 default runs, 39 AMG, 39 abort, 13 pure neural, 10 Neural
+choice, 10 Neural choice with the fallback to Flow default only.
 `models/README.md` lists the model files; the top of `bench/run_one.sh` lists Flow's settings for each arm.
 
 ## A deck of your own
@@ -96,7 +98,7 @@ and Smeaheia is "—". In all: 24 default runs, 39 AMG, 39 abort, 13 pure neural
 Any deck of your own is in no training set: the models (`all5`) are used on it as on an unseen deck.
 
 ```bash
-./tools/compare_neural_cpr.sh --deck /path/to/CASE.DATA          # Flow's default and the four arms: 5 runs
+./tools/compare_neural_cpr.sh --deck /path/to/CASE.DATA          # Flow's default and the five arms: 6 runs
 ./tools/compare_neural_cpr.sh --deck /path/to/CASE.DATA --seeds "0 1 2" --default-runs 3    # as the table
 ./tools/run_neural_cpr.sh --deck /path/to/CASE.DATA              # one run: Neural choice
 ./tools/run_neural_cpr.sh --deck /path/to/CASE.DATA --arm pure_neural
@@ -114,7 +116,8 @@ attempts, give-ups and AMG picks. `--help` lists the options of both (`--np`, `-
 
 It unpacks the recorded Flow output of the training runs (`train/data/`, 14 MB), checks every file against
 its checksum, trains the 18 neural AMG models and the 18 neural abort models, builds the six three-of-three
-abort models and the three AMG models with a learned fallback from them, and compares all 45 with `models/`.
+abort models and the six AMG models with a learned fallback from them (three for each Neural choice column),
+and compares all 48 with `models/`.
 With numpy 1.26.4 and scipy 1.11.4 (`train/requirements.txt`) they come out byte for byte. With another
 numpy or BLAS library the abort models still do, but the AMG models can come out with other weights; the
 script names the files that differ and by how much. The new models are in `tmp/train_neural_cpr/models`;
@@ -148,7 +151,7 @@ where it fits. On another machine the scripts pick a launch that fits and say so
 
 ```
 setup_bench_env.sh          builds Flow with the neural CPR code, fetches the decks
-bench_neural_cpr_table.sh   the table: 125 Flow runs on eight decks
+bench_neural_cpr_table.sh   the table: 135 Flow runs on eight decks
 tools/
   compare_neural_cpr.sh     Flow's default against the models on a deck of your own
   run_neural_cpr.sh         one Flow run with the models on a deck of your own
@@ -166,7 +169,7 @@ docs/
   results_analysis.md       what the table shows, and why
 models/
   README.md  md5.txt        what the models are; their checksums
-  amg/                      21 neural AMG models
+  amg/                      24 neural AMG models
   abort/                    24 neural abort models
 train/
   README.md                 the training data and the recipes

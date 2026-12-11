@@ -5,7 +5,7 @@
 
 DIR    a models folder: amg/ and abort/ with .model and .model.meta files (models/ of this repository,
        or OUT/models of train_neural_cpr.sh)
-LIST   md5 and path of every file to check (default: models/md5.txt of this repository: the 45 models of
+LIST   md5 and path of every file to check (default: models/md5.txt of this repository: the 48 models of
        the table and their .meta files)
 
 Prints how many files of LIST are identical in DIR and names the ones that differ or are missing.  For a

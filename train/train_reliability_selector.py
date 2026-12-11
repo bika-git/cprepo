@@ -19,6 +19,10 @@ What is fitted here.
     in slot 5 and held constant outside the training range.  Tuned is picked where the gain is above 2 %.
 Both parts are written as ReLU layers into the one model file (input layout 25 1 21 24 4 5 11 14, in .meta).
 
+The same parts also give learned_reliability_default_fallback_<set>.model ("Neural choice (Fallback to Flow
+default only)" in the table), with one change in the last layer: on an unfamiliar system it always picks
+Flow's default setting, never the tuned one.  On a familiar system it picks as learned_reliability_<set>.
+
 Input files, beside this script (see README.md):
   states/<deck>/<first>-<end>.csv   solver state before each linear solve of a window of report steps
                                     (Flow's sweep log); up to 64 evenly spaced rows of each file are used
@@ -26,8 +30,8 @@ Input files, beside this script (see README.md):
                                     and the default setting ("stock")
 
 Usage: train_reliability_selector.py AMG_DIR REPORT.json
-Reads the Seed 0 models AMG_DIR/5in_lodo_<set>_p1.model, writes AMG_DIR/learned_reliability_<set>.model and
-.model.meta, and REPORT.json (fitted values and, per deck, how many states take which branch; the values of
+Reads the Seed 0 models AMG_DIR/5in_lodo_<set>_p1.model, writes AMG_DIR/learned_reliability_<set>.model,
+AMG_DIR/learned_reliability_default_fallback_<set>.model and their .model.meta files, and REPORT.json (fitted values and, per deck, how many states take which branch; the values of
 the committed models are in training.json here).
 Environment: NC = folder of the training programs (default programs/ here).  Needs numpy and scipy.
 """
@@ -202,6 +206,17 @@ def pack(expert, support, fallback):
                            biases=[first_bias, second_bias, scores_bias, np.zeros(signed + 3), np.zeros(actions)])
 
 
+def pack_default_fallback(expert, support, fallback):
+    # Columns -3, -2, -1 of the last layer carry ReLU(novelty), ReLU(novelty - tuned benefit) and
+    # ReLU(novelty - default benefit).  pack(): tuned += boost * (n - ReLU(n - b_tuned)) and
+    # default += boost * (n - ReLU(n - b_default)).  Here tuned gets nothing and default += boost * ReLU(n).
+    model = pack(expert, support, fallback)
+    final = model.weights[-1]
+    final[TUNED, -3:] = 0.0
+    final[0, -2:] = 0.0
+    return model
+
+
 def check_export(path, fold, states, support, fallback):
     centers, metric, intercept = support
     knots, slopes, bias = fallback
@@ -219,6 +234,19 @@ def check_export(path, fold, states, support, fallback):
     return dict(states=len(states), confident_seed0=int(known.sum()),
                 tuned_fallback=int(((novelty > 0.00251) & (gain > 0.00251)).sum()),
                 stock_fallback=int(((novelty > 0.00251) & (gain < -0.00251)).sum()))
+
+
+def check_default_fallback(path, original, states, support):
+    """The default-fallback file picks as the original file on familiar states and Flow's default on
+    unfamiliar ones."""
+    centers, metric, intercept = support
+    geometry = states[:, len(SEED_LAYOUT):]
+    novelty = intercept / 2 - np.maximum(intercept - np.abs(geometry[:, None] - centers) @ metric, 0).sum(axis=1)
+    known, unknown = novelty < -1e-5, novelty > 0.00251
+    action = get_amg_action(predict(read_model(path), states))
+    np.testing.assert_array_equal(action[known], get_amg_action(predict(read_model(original), states))[known])
+    np.testing.assert_array_equal(action[unknown], 0)
+    return dict(states=len(states), confident_seed0=int(known.sum()), stock_fallback=int(unknown.sum()))
 
 
 def train(models, report):
@@ -241,6 +269,12 @@ def train(models, report):
         audit = {deck: check_export(path, fold, rows, support, fallback) for deck, rows in zip(decks, states)}
         if excluded:
             audit[excluded] = check_export(path, fold, probe_states(excluded), support, fallback)
+        stock = models / f'learned_reliability_default_fallback_{fold}.model'
+        export_binary_fallback(pack_default_fallback(load_layers(teacher(models, fold)), support, fallback), str(stock))
+        stock.with_suffix('.model.meta').write_text('layout ' + ' '.join(map(str, LAYOUT)) + '\n')
+        checked = list(zip(decks, states)) + ([(excluded, probe_states(excluded))] if excluded else [])
+        stock_audit = {deck: check_default_fallback(stock, path, rows, support) for deck, rows in checked}
+        print(f'{fold} default-fallback file on archived solver states: {stock_audit}', flush=True)
         centers, metric, intercept = support
         knots, slopes, bias = fallback
         provenance[fold] = dict(training_decks=decks, matched_windows=len(timings), centers=centers.tolist(),

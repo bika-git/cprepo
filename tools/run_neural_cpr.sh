@@ -25,6 +25,9 @@ the models are used on it as on an unseen deck.
   --arm NAME          what runs (default: neural_choice)
                         neural_choice  neural AMG model with a learned fallback
                                        + three-of-three neural abort model
+                        neural_choice_default_fallback
+                                       the same, except that on a system unlike the training decks
+                                       it always takes Flow's default setting
                         pure_neural    Seed 0 neural AMG model + three-of-three neural abort model
                         amg            neural AMG model alone
                         abort          neural abort model alone
@@ -77,8 +80,8 @@ a3= a4=      # the model set and the seed, for the arms that have them
 case "$ARM" in
     default|custom) ;;
     amg|abort) [[ "$SEED" =~ ^[0-9]+$ ]] || die "--seed must be 0, 1 or 2"; a3=$SET; a4=$SEED ;;
-    pure_neural|neural_choice) a3=$SET ;;
-    *) die "unknown arm: $ARM (neural_choice, pure_neural, amg, abort, default)" ;;
+    pure_neural|neural_choice|neural_choice_default_fallback) a3=$SET ;;
+    *) die "unknown arm: $ARM (neural_choice, neural_choice_default_fallback, pure_neural, amg, abort, default)" ;;
 esac
 own_deck_setup "$R/tmp/neural_cpr_runs"
 fit_launch || exit 1

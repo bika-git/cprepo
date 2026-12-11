@@ -1,6 +1,6 @@
 # Retraining the models
 
-Everything needed to train the 45 models of `models/` again is in this folder: the recorded Flow runs they
+Everything needed to train the 48 models of `models/` again is in this folder: the recorded Flow runs they
 were trained on, the training programs and the scripts that call them. No Flow build and no Flow run is
 needed, only bash and Python 3 (3.8 or later) with numpy and scipy (which versions: "Same models on
 another machine?" below).
@@ -12,7 +12,7 @@ OUT=/path/to/folder ./tools/train_neural_cpr.sh  # another output folder (defaul
 
 The script ends with a comparison of the new models with `models/md5.txt`:
 
-- exit code 0: all 90 files (45 models and their `.meta` files) are byte for byte those of `models/`;
+- exit code 0: all 96 files (48 models and their `.meta` files) are byte for byte those of `models/`;
 - exit code 2: the models are trained, but some files differ; the script names them and the largest
   difference between the numbers in them;
 - exit code 1: a step failed.
@@ -29,7 +29,7 @@ What this folder does not do is record the Flow runs again. That takes the sweep
 | 1 | `unpack_data.py` | `OUT/data/`: the recorded runs, each file checked against `data/MANIFEST.sha256` | `data/training_data.tar.xz` |
 | 2 | `train.sh` | 18 neural AMG models `amg/5in_lodo_<set>_p{1,2,3}` and 18 neural abort models `abort/cnv_lodo_<set>_s{0,1,2}` | the recorded runs |
 | 3 | `build_unanimous_abort.py` | 6 three-of-three neural abort models `abort/cnv_lodo_<set>_unanimous` | the abort models of step 2 (nothing is trained) |
-| 4 | `train_reliability_selector.py` | 3 neural AMG models with a learned fallback `amg/learned_reliability_<set>` | the Seed 0 AMG models of step 2, `states/`, `training_windows.csv` |
+| 4 | `train_reliability_selector.py` | 3 neural AMG models with a learned fallback `amg/learned_reliability_<set>` and 3 with the fallback to Flow default only `amg/learned_reliability_default_fallback_<set>` | the Seed 0 AMG models of step 2, `states/`, `training_windows.csv` |
 | 5 | `check_models.py` | the comparison with `models/md5.txt` | |
 
 Steps 2 and 4 run the programs in `programs/`, which are copies from opm-simulators (`programs/README.md`).
@@ -130,6 +130,12 @@ fallback. Its inputs:
   the opm-simulators commit that `setup_bench_env.sh` pins, at 32 ranks x 2 threads, pinned. The trainer
   uses the `tuned` and `stock` columns.
 
+**Neural AMG model with the fallback to Flow default only** (also `train_reliability_selector.py`; "Neural
+choice (Fallback to Flow default only)" in the table). The model above with the fixed setting taken out of
+its last layer: a familiar system gets the Seed 0 answer, an unfamiliar one always Flow's default setting.
+Nothing more is fitted. The trainer checks both on the recorded states: on every state the model above
+calls familiar, the two give the same setting, and on every other state the new one gives Flow's default.
+
 For `noSPE11A` and `noSPE11B` nothing of the left-out deck enters the fit; its recorded states are read
 afterwards, only to report which branch they take. `training.json` holds the fitted values of the models
 in `models/`; a retrain writes its own to `OUT/training.json`.
@@ -142,9 +148,9 @@ one x86-64 Linux machine:
 
 | Installation | Result |
 |---|---|
-| Python 3.12.3, numpy 1.26.4, scipy 1.11.4 from Ubuntu 24.04 (OpenBLAS 0.3.26) | all 90 files byte for byte as in `models/` |
-| the same numpy and scipy from PyPI, in a virtual environment (`requirements.txt`; numpy's own OpenBLAS) | all 90 files byte for byte |
-| Python 3.10.9, numpy 1.23.5 with Intel MKL, scipy 1.10.0 (Anaconda) | the 24 abort models byte for byte; 17 of the 18 neural AMG models, and the 3 models with a learned fallback built on them, come out with other weights |
+| Python 3.12.3, numpy 1.26.4, scipy 1.11.4 from Ubuntu 24.04 (OpenBLAS 0.3.26) | all 96 files byte for byte as in `models/` |
+| the same numpy and scipy from PyPI, in a virtual environment (`requirements.txt`; numpy's own OpenBLAS) | all 96 files byte for byte |
+| Python 3.10.9, numpy 1.23.5 with Intel MKL, scipy 1.10.0 (Anaconda) | the 24 abort models byte for byte; 17 of the 18 neural AMG models, and the 6 models with a learned fallback built on them, come out with other weights |
 
 So, to get the models of `models/`:
 

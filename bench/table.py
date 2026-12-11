@@ -34,7 +34,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 SEEDED = [("amg", "AMG alone"), ("abort", "abort alone")]
 SINGLE = [("pure_neural", "Pure neural", "5in_lodo_{}_p1.model"),
-          ("neural_choice", "Neural choice", "learned_reliability_{}.model")]
+          ("neural_choice", "Neural choice", "learned_reliability_{}.model"),
+          ("neural_choice_default_fallback", "Neural choice (Fallback to Flow default only)",
+           "learned_reliability_default_fallback_{}.model")]
 PAPER_LAUNCH = "32 ranks x 2 threads"
 ALL5 = "Norne, SPE9, SPE11A, SPE11B and Smeaheia"
 NUMBER = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five"}
@@ -243,7 +245,7 @@ class Folder:
         used, the wall changes of the "=" runs, the rows where Neural choice repeated Pure neural."""
         ncol = 3 + len(SEEDED) + len(SINGLE)
         lines, seeds, seed_ids = [], [], sorted({j[3] for j in self.jobs if j[1] in dict(SEEDED)})
-        info = {"used": set(), "noise": [], "twins": []}
+        info = {"used": set(), "noise": [], "twins": [], "same_choice": [], "own_fallback": []}
         for title, decks in self.groups():
             lines.append(f"| **{title}** |" + " |" * (ncol - 1))
             for deck in decks:
@@ -285,8 +287,12 @@ class Folder:
                         single[arm] = r
                         cells.append(self.cell([r], base, info, ""))
                     a, b = single.get("pure_neural"), single.get("neural_choice")
+                    c = single.get("neural_choice_default_fallback")
                     if a and b and (a["newton"], a["linear"]) == (b["newton"], b["linear"]):
                         info["twins"].append(f"{deck['name']} {label}")
+                    if b and c:
+                        same = (b["newton"], b["linear"]) == (c["newton"], c["linear"])
+                        info["same_choice" if same else "own_fallback"].append(f"{deck['name']} {label}")
                     values = [w for _, w in cells if w is not None]
                     best = min(values) if values else None
                     text = [f"**{t}**" if best is not None and best < 0 and w == best else t for t, w in cells]
@@ -316,7 +322,7 @@ class Folder:
             have = [d["name"] for _, ds in self.groups() for d in ds if d["held"]
                     and os.path.exists(os.path.join(self.models, SINGLE[1][2].format(d["held"])))]
             out.append("- \"—\": there is no model for this cell."
-                       + (f" Neural choice has unseen models for {words(have)} only." if have else ""))
+                       + (f" Both Neural choice columns have unseen models for {words(have)} only." if have else ""))
         if "k/n" in used:
             out.append("- \"(k/n)\": only k of the n seeds finished cleanly; the cell is their mean.")
         if "!" in used:
@@ -345,7 +351,16 @@ class Folder:
                 "system looks like a training deck, else a fixed setting or Flow's default), paired with the same "
                 "three-of-three abort model."
                 + (f" In {words(info['twins'])} it did exactly the same Newton and linear iterations as Pure neural, "
-                   "so there the gap between the two columns is noise." if info["twins"] else "")]
+                   "so there the gap between the two columns is noise." if info["twins"] else ""),
+                "- **Neural choice (Fallback to Flow default only):** the same model with one change: where the "
+                "linear system does not look like a training deck it always takes Flow's default setting, never the "
+                "fixed tuned setting (prolongation damping 1.3, coarsening target 1200). Where the system looks like "
+                "a training deck it picks as Neural choice."
+                + (f" It did other iterations than Neural choice in {words(info['own_fallback'])}: there Neural choice "
+                   "took the tuned setting, and this column is the abort model on Flow's default setting."
+                   if info["own_fallback"] else "")
+                + (f" In {words(info['same_choice'])} it did exactly the same Newton and linear iterations as Neural "
+                   "choice, so there the gap between the two columns is noise." if info["same_choice"] else "")]
         return out
 
     def every_run(self):

@@ -5,15 +5,17 @@
 # Per deck of DECK_LIST, in that order:
 #   1. Flow's default, DEFAULT_RUNS times;
 #   2. for each seed of SEEDS and each model set of the deck: the arms amg and abort;
-#   3. for each model set of the deck: the arms pure_neural and neural_choice (one model per set, no
-#      seeds), where the set has the arm's model (neural_choice: all5, noSPE11A, noSPE11B).
+#   3. for each model set of the deck: the arms pure_neural, neural_choice and neural_choice_default_fallback
+#      (one model per set, no seeds), where the set has the arm's model (both Neural choice arms: all5,
+#      noSPE11A, noSPE11B).
 # Model sets of a deck (bench/decks.txt): a training deck runs with the set trained without it (unseen)
 # and with all5 (seen); a deck in no training set runs with all5.  The arms, their model files and Flow's
 # settings: bench/run_one.sh.
 #
 # Environment:
 #   DECK_LIST     keys of bench/decks.txt, in run order (default: every deck of the table, in its order)
-#   ARMS          a subset of "amg abort pure_neural neural_choice" (default: all four)
+#   ARMS          a subset of "amg abort pure_neural neural_choice neural_choice_default_fallback" (default:
+#                 all five)
 #   SEEDS         seeds of amg and abort (default "0 1 2")
 #   DEFAULT_RUNS  runs of Flow's default per deck (default 3; 0 = none)
 #   OUT           output folder (default tmp/neural_cpr_table_<host>)
@@ -35,7 +37,8 @@ export FLOW=${FLOW:-$R/build/opm-simulators/bin/flow}
 export DECKS=${DECKS:-$R/decks}
 export MODELS=${MODELS:-$R/models}
 [[ -n "${DECKS_TABLE:-}" ]] && export DECKS_TABLE
-ALL_ARMS="amg abort pure_neural neural_choice"
+ALL_ARMS="amg abort pure_neural neural_choice neural_choice_default_fallback"
+SINGLE_ARMS="pure_neural neural_choice neural_choice_default_fallback"   # one model per set, no seeds
 ARMS=${ARMS:-$ALL_ARMS}
 SEEDS=${SEEDS:-0 1 2}
 DEFAULT_RUNS=${DEFAULT_RUNS:-3}
@@ -56,7 +59,11 @@ sets_of() {   # the model sets a deck runs with
 }
 has_arm() { [[ " $ARMS " == *" $1 "* ]]; }
 single_model() {   # the AMG model file of a one-model-per-set arm
-    case "$1" in pure_neural) echo "$M/amg/5in_lodo_$2_p1.model" ;; neural_choice) echo "$M/amg/learned_reliability_$2.model" ;; esac
+    case "$1" in
+        pure_neural)                    echo "$M/amg/5in_lodo_$2_p1.model" ;;
+        neural_choice)                  echo "$M/amg/learned_reliability_$2.model" ;;
+        neural_choice_default_fallback) echo "$M/amg/learned_reliability_default_fallback_$2.model" ;;
+    esac
 }
 
 # ---- checks before the first run
@@ -77,12 +84,12 @@ for d in $DECK_LIST; do
             if has_arm amg; then f=$M/amg/5in_lodo_${s}_p$((i + 1)).model; [[ -s "$f" && -s "$f.meta" ]] || die "model missing: $f"; fi
             if has_arm abort; then f=$M/abort/cnv_lodo_${s}_s$i.model; [[ -s "$f" && -s "$f.meta" ]] || die "model missing: $f"; fi
         done
-        if has_arm pure_neural || has_arm neural_choice; then
+        if has_arm pure_neural || has_arm neural_choice || has_arm neural_choice_default_fallback; then
             f=$M/abort/cnv_lodo_${s}_unanimous.model; [[ -s "$f" && -s "$f.meta" ]] || die "model missing: $f"
         fi
     done
 done
-for a in pure_neural neural_choice; do   # the all5 model must be there; hold-out models where they exist
+for a in $SINGLE_ARMS; do   # the all5 model must be there; hold-out models where they exist
     has_arm "$a" || continue
     f=$(single_model "$a" all5); [[ -s "$f" && -s "$f.meta" ]] || die "model missing: $f"
     for d in $DECK_LIST; do
@@ -128,6 +135,7 @@ what_of() {   # "deck: <deck>  arm: <arm>" of a run, for the screen
         amg)           w="AMG" ;;
         pure_neural)   w="pure neural" ;;
         neural_choice) w="neural choice" ;;
+        neural_choice_default_fallback) w="neural choice, default fallback" ;;
         *)             w=$a ;;
     esac
     if [[ "$a" != default ]]; then
@@ -137,7 +145,7 @@ what_of() {   # "deck: <deck>  arm: <arm>" of a run, for the screen
         else w+=", test deck"; fi
         if [[ -n "$i" ]]; then w+=", seed $i"; fi
     fi
-    printf 'deck: %-11s arm: %-28s' "$d" "$w"
+    printf 'deck: %-11s arm: %-42s' "$d" "$w"
 }
 # The screen: one line per run, "[n/total]  <status>  deck: <deck>  arm: <arm>  <time>", the status
 # (starting, waiting, running, done, FAILED) updated in place on a terminal.  The details of each run
@@ -197,7 +205,7 @@ jobs_of() {   # the runs of a deck, in order: calls "$1" (plan or job) for each
         done
     done
     for s in $(sets_of "$d"); do
-        for a in pure_neural neural_choice; do
+        for a in $SINGLE_ARMS; do
             if has_arm "$a" && [[ -s "$(single_model "$a" "$s")" ]]; then "$fn" "$d" "$a" "$s"; fi
         done
     done

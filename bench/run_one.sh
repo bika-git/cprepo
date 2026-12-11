@@ -9,6 +9,9 @@
 #   bench/run_one.sh <deck> pure_neural <set>     Seed 0 neural AMG model + three-of-three neural abort model
 #   bench/run_one.sh <deck> neural_choice <set>   neural AMG model with a learned fallback + three-of-three
 #                                                 neural abort model
+#   bench/run_one.sh <deck> neural_choice_default_fallback <set>
+#                                                 the same, with the fallback to Flow's default setting only
+#                                                 (never the tuned setting) + three-of-three neural abort model
 #   bench/run_one.sh <deck> custom                your own model files: AMG_MODEL and / or ABORT_MODEL
 #   bench/run_one.sh summary [pattern]            one line per run in RUNS_DIR
 #
@@ -24,6 +27,8 @@
 #   abort          abort/cnv_lodo_<set>_s<seed>.model
 #   pure_neural    amg/5in_lodo_<set>_p1.model          + abort/cnv_lodo_<set>_unanimous.model
 #   neural_choice  amg/learned_reliability_<set>.model  + abort/cnv_lodo_<set>_unanimous.model
+#   neural_choice_default_fallback
+#                  amg/learned_reliability_default_fallback_<set>.model + abort/cnv_lodo_<set>_unanimous.model
 #
 # Flow's settings; the arms differ in nothing else.  Every OPM_NEURAL_CPR_*, OPM_CPR_* and OPM_TIMESTEP_*
 # variable of the calling shell is unset first.
@@ -115,16 +120,19 @@ case "$arm" in
         [[ -n "$set" && "$a4" =~ ^[0-9]+$ ]] || { echo "arm $arm needs a model set and a seed: $0 $deck $arm <set> <seed>" >&2; exit 1; }
         if [[ "$arm" == amg ]]; then amg=$M/amg/5in_lodo_${set}_p$((a4 + 1)).model
         else abort=$M/abort/cnv_lodo_${set}_s$a4.model; fi ;;
-    pure_neural|neural_choice)
+    pure_neural|neural_choice|neural_choice_default_fallback)
         set=$a3
         [[ -n "$set" ]] || { echo "arm $arm needs a model set: $0 $deck $arm <set>" >&2; exit 1; }
-        if [[ "$arm" == pure_neural ]]; then amg=$M/amg/5in_lodo_${set}_p1.model
-        else amg=$M/amg/learned_reliability_${set}.model; fi
+        case "$arm" in
+            pure_neural)   amg=$M/amg/5in_lodo_${set}_p1.model ;;
+            neural_choice) amg=$M/amg/learned_reliability_${set}.model ;;
+            *)             amg=$M/amg/learned_reliability_default_fallback_${set}.model ;;
+        esac
         abort=$M/abort/cnv_lodo_${set}_unanimous.model ;;
     custom)
         amg=${AMG_MODEL:-}; abort=${ABORT_MODEL:-}
         [[ -n "$amg$abort" ]] || { echo "arm custom needs AMG_MODEL and / or ABORT_MODEL" >&2; exit 1; } ;;
-    *) echo "unknown arm $arm (default, amg, abort, pure_neural, neural_choice, custom)" >&2; exit 1 ;;
+    *) echo "unknown arm $arm (default, amg, abort, pure_neural, neural_choice, neural_choice_default_fallback, custom)" >&2; exit 1 ;;
 esac
 for f in "$amg" "$abort"; do
     [[ -z "$f" ]] && continue

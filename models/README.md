@@ -1,7 +1,7 @@
 # The neural models of the table
 
-45 model files, each with a `.meta` file beside it that tells Flow the model's inputs. `md5.txt` lists the
-checksum of all 90 files; `python3 train/check_models.py models` checks them.
+48 model files, each with a `.meta` file beside it that tells Flow the model's inputs. `md5.txt` lists the
+checksum of all 96 files; `python3 train/check_models.py models` checks them.
 
 ## Model sets
 
@@ -24,6 +24,7 @@ with `all5` they are unseen decks.
 | `abort/cnv_lodo_<set>_s0.model`, `_s1`, `_s2` | **neural abort model**: during a time-step attempt it says how likely the attempt is to be cut; above 0.95 Flow gives up at once and cuts the time step. 14 inputs. Seeds 0, 1, 2. | 6 sets x 3 = 18 |
 | `abort/cnv_lodo_<set>_unanimous.model` | **three-of-three neural abort model**: the three abort seed models of the set in one file, which returns the lowest of their three outputs, so Flow gives up only when all three agree. Nothing is trained: the seeds' weights are copied. | 6 |
 | `amg/learned_reliability_<set>.model` | **neural AMG model with a learned fallback** ("Neural choice" in the table): the Seed 0 neural AMG model of the set, weights unchanged, with three more inputs that say whether the linear system looks like one of the training decks. On a familiar system it answers as the Seed 0 model; on an unfamiliar one it picks between a fixed setting (damping 1.3, target 1200) and Flow's default setting. Sets `all5`, `noSPE11A`, `noSPE11B` only. | 3 |
+| `amg/learned_reliability_default_fallback_<set>.model` | **neural AMG model with the fallback to Flow default only** ("Neural choice (Fallback to Flow default only)" in the table): `learned_reliability_<set>` with the fixed setting taken out of its last layer. On a familiar system it answers as the Seed 0 model, as `learned_reliability_<set>` does; on an unfamiliar one it always takes Flow's default setting. Nothing is trained. Sets `all5`, `noSPE11A`, `noSPE11B` only. | 3 |
 
 ## The arms of the table
 
@@ -34,13 +35,14 @@ with `all5` they are unseen decks.
 | `abort <set> <seed>` | abort alone | none | `abort/cnv_lodo_<set>_s<seed>` |
 | `pure_neural <set>` | Pure neural | `amg/5in_lodo_<set>_p1` | `abort/cnv_lodo_<set>_unanimous` |
 | `neural_choice <set>` | Neural choice | `amg/learned_reliability_<set>` | `abort/cnv_lodo_<set>_unanimous` |
+| `neural_choice_default_fallback <set>` | Neural choice (Fallback to Flow default only) | `amg/learned_reliability_default_fallback_<set>` | `abort/cnv_lodo_<set>_unanimous` |
 
 Every model acts from the first time step. Flow's settings for each arm are listed at the top of
 `bench/run_one.sh`.
 
 ## Where they come from
 
-`./tools/train_neural_cpr.sh` retrains all 45 from the recorded Flow runs in `train/data/` and compares the result
+`./tools/train_neural_cpr.sh` retrains all 48 from the recorded Flow runs in `train/data/` and compares the result
 with `md5.txt`; `train/README.md` describes the data and the recipes. The models need Flow built from the
 opm-simulators commit that `setup_bench_env.sh` pins (the neural code is part of that branch, not of
 upstream OPM).
