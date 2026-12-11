@@ -21,19 +21,17 @@
 # Every model acts from the first time step.
 # Models: models/ (models/README.md).  all5 = trained on Norne, SPE9, SPE11A, SPE11B and Smeaheia;
 # no<DECK> = the same without that deck.  A training deck runs with all5 (seen) and with its no<DECK> set
-# (unseen); SPE10 MOD01-01, Norne MSW and Sleipner are test decks, in no training set (unseen).  Both
-# Neural choice arms have hold-out models for SPE11A and SPE11B only, so they have no unseen run on SPE9,
-# Norne and Smeaheia.
+# (unseen); SPE10 MOD01-01, Norne MSW and Sleipner are test decks, in no training set (unseen).
 #
-# 135 runs (24 default, 39 AMG, 39 abort, 13 pure neural, 10 Neural choice, 10 Neural choice with the
+# 141 runs (24 default, 39 AMG, 39 abort, 13 pure neural, 13 Neural choice, 13 Neural choice with the
 # fallback to Flow default only): about 5 h at 32 ranks x 2 threads, Sleipner (about 2 h) last.
 #
 # Before: ./setup_bench_env.sh (builds build/opm-simulators/bin/flow, checks out decks/).
 # Usage:
-#   ./bench_neural_cpr_table.sh                                  the eight decks (135 runs)
-#   DEFAULT_RUNS=1 SEEDS=0 ./bench_neural_cpr_table.sh           quick: every run once (67 runs, about 2 1/2 h)
+#   ./bench_neural_cpr_table.sh                                  the eight decks (141 runs)
+#   DEFAULT_RUNS=1 SEEDS=0 ./bench_neural_cpr_table.sh           quick: every run once (73 runs, about 2 1/2 h)
 #   ARMS=neural_choice_default_fallback ./bench_neural_cpr_table.sh   one column: in the output folder of a
-#                                                                     finished table its 10 runs (about 25 min)
+#                                                                     finished table its 13 runs (about 25 min)
 #   DRY_RUN=1 ./bench_neural_cpr_table.sh                        check everything, print the plan, run nothing
 #   DECK_LIST="spe9 spe11a" ./bench_neural_cpr_table.sh          some decks
 #   nohup ./bench_neural_cpr_table.sh > table.out 2>&1 &         detached

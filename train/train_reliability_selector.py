@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Train the neural AMG model with a learned fallback (learned_reliability_<set>.model; "Neural choice" in
-the table), one Flow model file per training set: all5, noSPE11A, noSPE11B.
+the table), one Flow model file per training set: all5 and the five hold-out sets noSPE11A, noSPE11B,
+noSPE9, noNORNE, noSMEAHEIA.
 
 What the model is.  The Seed 0 neural AMG model of the same set (5in_lodo_<set>_p1, inputs 25 1 21 24 4)
 with its weights copied unchanged, and three more inputs that say whether the linear system looks like one
@@ -27,7 +28,10 @@ Input files, beside this script (see README.md):
   states/<deck>/<first>-<end>.csv   solver state before each linear solve of a window of report steps
                                     (Flow's sweep log); up to 64 evenly spaced rows of each file are used
   training_windows.csv              wall time of each window with the Seed 0 model, the tuned setting
-                                    and the default setting ("stock")
+                                    and the default setting ("stock"), timed for all5, noSPE11A and
+                                    noSPE11B.  noSPE9, noNORNE and noSMEAHEIA have no windows of their
+                                    own: they take the all5 rows without the left-out deck (the fit uses
+                                    only the tuned and default times, and these do not depend on a model)
 
 Usage: train_reliability_selector.py AMG_DIR REPORT.json
 Reads the Seed 0 models AMG_DIR/5in_lodo_<set>_p1.model, writes AMG_DIR/learned_reliability_<set>.model,
@@ -52,7 +56,8 @@ sys.path.insert(0, os.environ.get('NC') or str(HERE / 'programs'))
 from eval_model import predict, read_model
 from train_cpr_policy import export_binary_fallback, normalise
 
-EXCLUDED = {'all5': None, 'noSPE11A': 'spe11a', 'noSPE11B': 'spe11b'}   # set -> deck left out
+EXCLUDED = {'all5': None, 'noSPE11A': 'spe11a', 'noSPE11B': 'spe11b',   # set -> deck left out
+            'noSPE9': 'spe9', 'noNORNE': 'norne', 'noSMEAHEIA': 'smeaheia'}
 SEED_LAYOUT = [25, 1, 21, 24, 4]
 SUPPORT_SLOTS = [5, 11, 14]  # matrix sparsity, block width, active phase count
 LAYOUT = SEED_LAYOUT + SUPPORT_SLOTS
@@ -254,6 +259,10 @@ def train(models, report):
     provenance = {}
     for fold, excluded in EXCLUDED.items():
         timings = [row for row in records if row['fold'] == fold]
+        windows = 'own'
+        if not timings:   # no windows timed for this set: the all5 windows without the left-out deck
+            timings = [row for row in records if row['fold'] == 'all5' and row['deck'] != excluded]
+            windows = f'all5 without {excluded}'
         decks = sorted({row['deck'] for row in timings})
         if excluded in decks:
             raise RuntimeError(f'Holdout leaked into timing targets for {fold}')
@@ -277,7 +286,8 @@ def train(models, report):
         print(f'{fold} default-fallback file on archived solver states: {stock_audit}', flush=True)
         centers, metric, intercept = support
         knots, slopes, bias = fallback
-        provenance[fold] = dict(training_decks=decks, matched_windows=len(timings), centers=centers.tolist(),
+        provenance[fold] = dict(training_decks=decks, windows=windows, matched_windows=len(timings),
+                                centers=centers.tolist(),
                                 learned_metric=metric.tolist(), intercept=intercept, cost_knots=knots.tolist(),
                                 cost_coefficients=slopes.tolist(), cost_bias=bias, audit=audit)
         print(f'{fold} routes on archived solver states: {audit}', flush=True)

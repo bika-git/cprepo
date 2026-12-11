@@ -19,6 +19,7 @@
         "spe11b",
         "spe9"
       ],
+      "windows": "own",
       "matched_windows": 13,
       "centers": [
         [
@@ -108,6 +109,7 @@
         "spe11b",
         "spe9"
       ],
+      "windows": "own",
       "matched_windows": 11,
       "centers": [
         [
@@ -190,6 +192,7 @@
         "spe11a",
         "spe9"
       ],
+      "windows": "own",
       "matched_windows": 11,
       "centers": [
         [
@@ -262,6 +265,255 @@
           "confident_seed0": 0,
           "tuned_fallback": 128,
           "stock_fallback": 0
+        }
+      }
+    },
+    "noSPE9": {
+      "training_decks": [
+        "norne",
+        "smeaheia",
+        "spe11a",
+        "spe11b"
+      ],
+      "windows": "all5 without spe9",
+      "matched_windows": 10,
+      "centers": [
+        [
+          0.39972084760665894,
+          0.5,
+          1.0
+        ],
+        [
+          0.40753501653671265,
+          0.3333333432674408,
+          0.6666666865348816
+        ],
+        [
+          0.3545343577861786,
+          0.3333333432674408,
+          0.6666666865348816
+        ],
+        [
+          0.3546094298362732,
+          0.5,
+          0.6666666865348816
+        ]
+      ],
+      "learned_metric": [
+        78.67580519639117,
+        23.217777650898178,
+        5.357787031541132
+      ],
+      "intercept": 2.5149695935214864,
+      "cost_knots": [
+        0.3545343577861786,
+        0.3546094298362732,
+        0.39972084760665894,
+        0.40753501653671265
+      ],
+      "cost_coefficients": [
+        -2551.4071030076066,
+        2551.8847517686754,
+        -48.308424144173586,
+        47.83077538310454
+      ],
+      "cost_bias": 0.16841452769558107,
+      "audit": {
+        "norne": {
+          "states": 179,
+          "confident_seed0": 179,
+          "tuned_fallback": 0,
+          "stock_fallback": 0
+        },
+        "smeaheia": {
+          "states": 165,
+          "confident_seed0": 165,
+          "tuned_fallback": 0,
+          "stock_fallback": 0
+        },
+        "spe11a": {
+          "states": 128,
+          "confident_seed0": 128,
+          "tuned_fallback": 0,
+          "stock_fallback": 0
+        },
+        "spe11b": {
+          "states": 128,
+          "confident_seed0": 128,
+          "tuned_fallback": 0,
+          "stock_fallback": 0
+        },
+        "spe9": {
+          "states": 155,
+          "confident_seed0": 0,
+          "tuned_fallback": 0,
+          "stock_fallback": 155
+        }
+      }
+    },
+    "noNORNE": {
+      "training_decks": [
+        "smeaheia",
+        "spe11a",
+        "spe11b",
+        "spe9"
+      ],
+      "windows": "all5 without norne",
+      "matched_windows": 10,
+      "centers": [
+        [
+          0.40753501653671265,
+          0.3333333432674408,
+          0.6666666865348816
+        ],
+        [
+          0.3545343577861786,
+          0.3333333432674408,
+          0.6666666865348816
+        ],
+        [
+          0.3546094298362732,
+          0.5,
+          0.6666666865348816
+        ],
+        [
+          0.4272274672985077,
+          0.5,
+          1.0
+        ]
+      ],
+      "learned_metric": [
+        65.59679682986143,
+        22.691445121763792,
+        3.3992438652539376
+      ],
+      "intercept": 2.383157395679021,
+      "cost_knots": [
+        0.3545343577861786,
+        0.3546094298362732,
+        0.40753501653671265,
+        0.4272274672985077
+      ],
+      "cost_coefficients": [
+        -2551.4071030076066,
+        2544.7522812465468,
+        26.173287195418453,
+        -19.518465434358678
+      ],
+      "cost_bias": 0.16841452769558107,
+      "audit": {
+        "smeaheia": {
+          "states": 165,
+          "confident_seed0": 165,
+          "tuned_fallback": 0,
+          "stock_fallback": 0
+        },
+        "spe11a": {
+          "states": 128,
+          "confident_seed0": 128,
+          "tuned_fallback": 0,
+          "stock_fallback": 0
+        },
+        "spe11b": {
+          "states": 128,
+          "confident_seed0": 128,
+          "tuned_fallback": 0,
+          "stock_fallback": 0
+        },
+        "spe9": {
+          "states": 155,
+          "confident_seed0": 155,
+          "tuned_fallback": 0,
+          "stock_fallback": 0
+        },
+        "norne": {
+          "states": 179,
+          "confident_seed0": 0,
+          "tuned_fallback": 0,
+          "stock_fallback": 179
+        }
+      }
+    },
+    "noSMEAHEIA": {
+      "training_decks": [
+        "norne",
+        "spe11a",
+        "spe11b",
+        "spe9"
+      ],
+      "windows": "all5 without smeaheia",
+      "matched_windows": 10,
+      "centers": [
+        [
+          0.39972084760665894,
+          0.5,
+          1.0
+        ],
+        [
+          0.3545343577861786,
+          0.3333333432674408,
+          0.6666666865348816
+        ],
+        [
+          0.3546094298362732,
+          0.5,
+          0.6666666865348816
+        ],
+        [
+          0.4272274672985077,
+          0.5,
+          1.0
+        ]
+      ],
+      "learned_metric": [
+        74.18904001281041,
+        21.773138272094545,
+        3.861981327571289
+      ],
+      "intercept": 1.985164584635829,
+      "cost_knots": [
+        0.3545343577861786,
+        0.3546094298362732,
+        0.39972084760665894,
+        0.4272274672985077
+      ],
+      "cost_coefficients": [
+        -2551.4071030076066,
+        2551.8847517686754,
+        -0.09197212280087008,
+        -0.3856766382681781
+      ],
+      "cost_bias": 0.16841452769558107,
+      "audit": {
+        "norne": {
+          "states": 179,
+          "confident_seed0": 179,
+          "tuned_fallback": 0,
+          "stock_fallback": 0
+        },
+        "spe11a": {
+          "states": 128,
+          "confident_seed0": 128,
+          "tuned_fallback": 0,
+          "stock_fallback": 0
+        },
+        "spe11b": {
+          "states": 128,
+          "confident_seed0": 128,
+          "tuned_fallback": 0,
+          "stock_fallback": 0
+        },
+        "spe9": {
+          "states": 155,
+          "confident_seed0": 155,
+          "tuned_fallback": 0,
+          "stock_fallback": 0
+        },
+        "smeaheia": {
+          "states": 165,
+          "confident_seed0": 0,
+          "tuned_fallback": 0,
+          "stock_fallback": 165
         }
       }
     }

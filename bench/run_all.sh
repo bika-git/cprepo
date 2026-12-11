@@ -6,8 +6,7 @@
 #   1. Flow's default, DEFAULT_RUNS times;
 #   2. for each seed of SEEDS and each model set of the deck: the arms amg and abort;
 #   3. for each model set of the deck: the arms pure_neural, neural_choice and neural_choice_default_fallback
-#      (one model per set, no seeds), where the set has the arm's model (both Neural choice arms: all5,
-#      noSPE11A, noSPE11B).
+#      (one model per set, no seeds), where the set has the arm's model.
 # Model sets of a deck (bench/decks.txt): a training deck runs with the set trained without it (unseen)
 # and with all5 (seen); a deck in no training set runs with all5.  The arms, their model files and Flow's
 # settings: bench/run_one.sh.
