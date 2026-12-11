@@ -12,7 +12,7 @@
 # Flow options                   added to Flow's command line for this deck; "-" = none
 #
 # The run order is DECK_LIST in bench_neural_cpr_table.sh (quickest deck first, Sleipner last).
-# A deck of your own: compare_neural_cpr.sh --deck CASE.DATA needs no line here.  To put it in the table,
+# A deck of your own: tools/compare_neural_cpr.sh --deck CASE.DATA needs no line here.  To put it in the table,
 # add a line with hold-out set "-" and name its key in DECK_LIST.
 spe11a     | SPE11A      | noSPE11A   | spe11pyopm/SPE11A.DATA | 3600 | -
 spe11b     | SPE11B      | noSPE11B   | spe11b/SPE11B.DATA | 3600 | -

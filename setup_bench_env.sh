@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # setup_bench_env.sh — clone and build everything needed to run bench_neural_cpr_table.sh,
-# run_neural_cpr.sh and compare_neural_cpr.sh: Flow with the neural CPR code, and the decks.
-# (train_neural_cpr.sh needs none of it: only python3 with numpy and scipy.)
+# tools/run_neural_cpr.sh and tools/compare_neural_cpr.sh: Flow with the neural CPR code, and the decks.
+# (tools/train_neural_cpr.sh needs none of it: only python3 with numpy and scipy.)
 #
 # Prerequisites: cmake, make, MPI (OpenMPI or MPICH), Python 3, git
 #
@@ -445,5 +445,5 @@ echo "  The full table of the paper (125 runs, about 4 1/2 h):"
 echo "    ./bench_neural_cpr_table.sh"
 echo ""
 echo "  Flow's default against the neural models on a deck of your own:"
-echo "    ./compare_neural_cpr.sh --deck /path/to/CASE.DATA"
+echo "    ./tools/compare_neural_cpr.sh --deck /path/to/CASE.DATA"
 echo "========================================"

@@ -1,22 +1,22 @@
 #!/usr/bin/env bash
 # run_neural_cpr.sh: one Flow run on a deck of your own with the neural models of this repository.
 #
-#   ./run_neural_cpr.sh --deck CASE.DATA                      Neural choice: the default arm
-#   ./run_neural_cpr.sh --deck CASE.DATA --arm pure_neural
-#   ./run_neural_cpr.sh --deck CASE.DATA --arm default        Flow's default, for comparison
-#   ./run_neural_cpr.sh --deck CASE.DATA --np 8 -- --enable-tuning=true
+#   ./tools/run_neural_cpr.sh --deck CASE.DATA                      Neural choice: the default arm
+#   ./tools/run_neural_cpr.sh --deck CASE.DATA --arm pure_neural
+#   ./tools/run_neural_cpr.sh --deck CASE.DATA --arm default        Flow's default, for comparison
+#   ./tools/run_neural_cpr.sh --deck CASE.DATA --np 8 -- --enable-tuning=true
 #
 # compare_neural_cpr.sh runs Flow's default and every arm on the deck and prints the comparison.
 # The run itself is bench/run_one.sh (the arms, their model files, Flow's settings).
 set -u
-R=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+R=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 BENCH_DIR=$R/bench
 . "$BENCH_DIR/launch.sh"
 . "$BENCH_DIR/own_deck.sh"
 
 usage() {
     cat <<'EOF'
-Usage: run_neural_cpr.sh --deck CASE.DATA [options] [-- FLOW_OPTIONS...]
+Usage: tools/run_neural_cpr.sh --deck CASE.DATA [options] [-- FLOW_OPTIONS...]
 
 One Flow run on your deck with the neural models of this repository.  Your deck is in no training set:
 the models are used on it as on an unseen deck.

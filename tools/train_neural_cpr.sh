@@ -2,8 +2,8 @@
 # train_neural_cpr.sh: retrains every model of the table from the recorded Flow runs and compares the
 # result with the models of the repository.  No Flow build and no Flow run is needed.
 #
-#   ./train_neural_cpr.sh                 a few minutes on six cores
-#   OUT=/path/to/folder ./train_neural_cpr.sh
+#   ./tools/train_neural_cpr.sh                 a few minutes on six cores
+#   OUT=/path/to/folder ./tools/train_neural_cpr.sh
 #
 # Steps:
 #   1. train/unpack_data.py: unpacks train/data/training_data.tar.xz (14 MB; 570 MB unpacked: the recorded
@@ -29,7 +29,7 @@
 # files and the size of the difference, and the exit code is 2.
 # Exit code: 0 = every model identical, 2 = trained, but some files differ, 1 = a step failed.
 set -u
-R=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+R=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 T=$R/train
 OUT=${OUT:-$R/tmp/train_neural_cpr}
 die() { echo "ERROR: $*" >&2; exit 1; }

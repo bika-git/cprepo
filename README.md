@@ -10,8 +10,8 @@ This branch holds what is needed to
 
 1. run the table that compares Flow's default with four ways of using the models, on eight decks
    (`bench_neural_cpr_table.sh`);
-2. try the models on a deck of your own (`compare_neural_cpr.sh`, `run_neural_cpr.sh`);
-3. retrain every model from the recorded Flow runs (`train_neural_cpr.sh`).
+2. try the models on a deck of your own (`tools/compare_neural_cpr.sh`, `tools/run_neural_cpr.sh`);
+3. retrain every model from the recorded Flow runs (`tools/train_neural_cpr.sh`).
 
 Nothing else is needed from other branches of this repository. Convergence tests, tolerances and
 time-step control are Flow's own in every run: the models only choose AMG settings and end time-step
@@ -92,20 +92,20 @@ and Smeaheia is "—". In all: 24 default runs, 39 AMG, 39 abort, 13 pure neural
 Any deck of your own is in no training set: the models (`all5`) are used on it as on an unseen deck.
 
 ```bash
-./compare_neural_cpr.sh --deck /path/to/CASE.DATA          # Flow's default and the four arms: 5 runs
-./compare_neural_cpr.sh --deck /path/to/CASE.DATA --seeds "0 1 2" --default-runs 3    # as the table
-./run_neural_cpr.sh --deck /path/to/CASE.DATA              # one run: Neural choice
-./run_neural_cpr.sh --deck /path/to/CASE.DATA --arm pure_neural
+./tools/compare_neural_cpr.sh --deck /path/to/CASE.DATA          # Flow's default and the four arms: 5 runs
+./tools/compare_neural_cpr.sh --deck /path/to/CASE.DATA --seeds "0 1 2" --default-runs 3    # as the table
+./tools/run_neural_cpr.sh --deck /path/to/CASE.DATA              # one run: Neural choice
+./tools/run_neural_cpr.sh --deck /path/to/CASE.DATA --arm pure_neural
 ```
 
-`compare_neural_cpr.sh` prints the deck's table row and every run with its wall time, iterations, failed
+`tools/compare_neural_cpr.sh` prints the deck's table row and every run with its wall time, iterations, failed
 attempts, give-ups and AMG picks. `--help` lists the options of both (`--np`, `--threads`, `--mpi-args`,
 `--out`, Flow options after `--`). Compare wall times only between runs on an otherwise idle machine.
 
 ## Retrain the models
 
 ```bash
-./train_neural_cpr.sh        # about 3 minutes on six cores; needs python3 with numpy and scipy, no Flow
+./tools/train_neural_cpr.sh        # about 3 minutes on six cores; needs python3 with numpy and scipy, no Flow
 ```
 
 It unpacks the recorded Flow output of the training runs (`train/data/`, 14 MB), checks every file against
@@ -145,9 +145,10 @@ where it fits. On another machine the scripts pick a launch that fits and say so
 ```
 setup_bench_env.sh          builds Flow with the neural CPR code, fetches the decks
 bench_neural_cpr_table.sh   the table: 125 Flow runs on eight decks
-compare_neural_cpr.sh       Flow's default against the models on a deck of your own
-run_neural_cpr.sh           one Flow run with the models on a deck of your own
-train_neural_cpr.sh         retrains every model and compares it with models/
+tools/
+  compare_neural_cpr.sh     Flow's default against the models on a deck of your own
+  run_neural_cpr.sh         one Flow run with the models on a deck of your own
+  train_neural_cpr.sh       retrains every model and compares it with models/
 bench/
   decks.txt                 the decks of the table
   run_all.sh                the queue: plans the runs and runs them one after the other

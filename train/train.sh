@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # train.sh: trains the 18 neural AMG models and the 18 neural abort models from the recorded Flow runs.
-# train_neural_cpr.sh (repository root) calls it; no Flow run is made.
+# tools/train_neural_cpr.sh calls it; no Flow run is made.
 #
 #   Training decks (each held out once): Norne, SPE9, SPE11A, SPE11B, Smeaheia.
 #   Model sets: all5 = all five decks; noX = all but deck X (X = NORNE, SPE9, SPE11A, SPE11B, SMEAHEIA).

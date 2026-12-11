@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
 # compare_neural_cpr.sh: Flow's default against the neural models on a deck of your own.
 #
-#   ./compare_neural_cpr.sh --deck CASE.DATA
-#   ./compare_neural_cpr.sh --deck CASE.DATA --seeds "0 1 2" --default-runs 3     as the table of the paper
-#   ./compare_neural_cpr.sh --deck CASE.DATA --arms "neural_choice" --np 8
+#   ./tools/compare_neural_cpr.sh --deck CASE.DATA
+#   ./tools/compare_neural_cpr.sh --deck CASE.DATA --seeds "0 1 2" --default-runs 3     as the table of the paper
+#   ./tools/compare_neural_cpr.sh --deck CASE.DATA --arms "neural_choice" --np 8
 #
 # Runs Flow's default and the arms of bench_neural_cpr_table.sh on the deck, one after the other, and
 # prints the table row of the deck and every run with its iteration counts.  The runs are those of
 # bench/run_all.sh with the deck as a one-line decks table; run_neural_cpr.sh makes a single run.
 set -u
-R=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+R=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 BENCH_DIR=$R/bench
 . "$BENCH_DIR/own_deck.sh"
 
 usage() {
     cat <<'EOF2'
-Usage: compare_neural_cpr.sh --deck CASE.DATA [options] [-- FLOW_OPTIONS...]
+Usage: tools/compare_neural_cpr.sh --deck CASE.DATA [options] [-- FLOW_OPTIONS...]
 
 Flow's default against the neural models of this repository on your deck: the runs one after the other,
 then the comparison (change of the wall time and of the Newton iterations against Flow's default, and

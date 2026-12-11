@@ -40,7 +40,7 @@ Every model acts from the first time step. Flow's settings for each arm are list
 
 ## Where they come from
 
-`./train_neural_cpr.sh` retrains all 45 from the recorded Flow runs in `train/data/` and compares the result
+`./tools/train_neural_cpr.sh` retrains all 45 from the recorded Flow runs in `train/data/` and compares the result
 with `md5.txt`; `train/README.md` describes the data and the recipes. The models need Flow built from the
 opm-simulators commit that `setup_bench_env.sh` pins (the neural code is part of that branch, not of
 upstream OPM).

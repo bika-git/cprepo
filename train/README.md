@@ -6,8 +6,8 @@ needed, only bash and Python 3 (3.8 or later) with numpy and scipy (which versio
 another machine?" below).
 
 ```bash
-./train_neural_cpr.sh                      # from the repository root; about 3 minutes on six cores
-OUT=/path/to/folder ./train_neural_cpr.sh  # another output folder (default tmp/train_neural_cpr)
+./tools/train_neural_cpr.sh                      # from the repository root; about 3 minutes on six cores
+OUT=/path/to/folder ./tools/train_neural_cpr.sh  # another output folder (default tmp/train_neural_cpr)
 ```
 
 The script ends with a comparison of the new models with `models/md5.txt`:
@@ -151,7 +151,7 @@ So, to get the models of `models/`:
 ```bash
 python3 -m venv venv                             # Python 3.9 to 3.12
 venv/bin/pip install -r train/requirements.txt   # numpy 1.26.4, scipy 1.11.4
-PATH=$PWD/venv/bin:$PATH ./train_neural_cpr.sh
+PATH=$PWD/venv/bin:$PATH ./tools/train_neural_cpr.sh
 ```
 
 With another numpy or BLAS the neural AMG models are trained by the same recipe on the same data, but can
