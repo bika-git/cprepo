@@ -13,6 +13,10 @@ This branch holds what is needed to
 2. try the models on a deck of your own (`tools/compare_neural_cpr.sh`, `tools/run_neural_cpr.sh`);
 3. retrain every model from the recorded Flow runs (`tools/train_neural_cpr.sh`).
 
+`docs/models.md` explains how the two models work (when they are asked, what they see, what they were
+trained on); `docs/results_analysis.md` what the table shows and why (where the models gain, where they
+lose, seen against unseen decks).
+
 Nothing else is needed from other branches of this repository. Convergence tests, tolerances and
 time-step control are Flow's own in every run: the models only choose AMG settings and end time-step
 attempts early (Flow then cuts the time step, as after any failed attempt).
@@ -157,6 +161,9 @@ bench/
   own_deck.sh               what the two own-deck scripts share
   table.py                  writes TABLE.md from the runs
   evict_cache.py            drops the page cache of earlier output before a run (Linux)
+docs/
+  models.md                 how the two models work
+  results_analysis.md       what the table shows, and why
 models/
   README.md  md5.txt        what the models are; their checksums
   amg/                      21 neural AMG models
