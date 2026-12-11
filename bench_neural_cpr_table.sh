@@ -16,8 +16,8 @@
 # Every model acts from the first time step.
 # Models: models/ (models/README.md).  all5 = trained on Norne, SPE9, SPE11A, SPE11B and Smeaheia;
 # no<DECK> = the same without that deck.  A training deck runs with all5 (seen) and with its no<DECK> set
-# (UNSEEN); SPE10 MOD01-01, Norne MSW and Sleipner are in no training set (test-only).  Neural choice has
-# hold-out models for SPE11A and SPE11B only, so it has no unseen run on SPE9, Norne and Smeaheia.
+# (unseen); SPE10 MOD01-01, Norne MSW and Sleipner are test decks, in no training set (unseen).  Neural
+# choice has hold-out models for SPE11A and SPE11B only, so it has no unseen run on SPE9, Norne and Smeaheia.
 #
 # 125 runs (24 default, 39 AMG, 39 abort, 13 pure neural, 10 Neural choice): about 4 1/2 h at 32 ranks x
 # 2 threads, Sleipner (about 1 3/4 h) last.

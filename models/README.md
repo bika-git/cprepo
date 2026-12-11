@@ -29,11 +29,11 @@ with `all5` they are unseen decks.
 
 | Arm (`bench/run_one.sh`) | Column | Neural AMG model | Neural abort model |
 |---|---|---|---|
-| `default` | Flow default | none: the neural code is switched off | none |
-| `amg <set> <seed>` | AMG | `amg/5in_lodo_<set>_p<seed + 1>` | none |
-| `abort <set> <seed>` | abort | none | `abort/cnv_lodo_<set>_s<seed>` |
-| `pure_neural <set>` | Pure neural (Seed 0 + 3/3) | `amg/5in_lodo_<set>_p1` | `abort/cnv_lodo_<set>_unanimous` |
-| `neural_choice <set>` | Neural choice + 3/3 | `amg/learned_reliability_<set>` | `abort/cnv_lodo_<set>_unanimous` |
+| `default` | Flow's default | none: the neural code is switched off | none |
+| `amg <set> <seed>` | AMG alone | `amg/5in_lodo_<set>_p<seed + 1>` | none |
+| `abort <set> <seed>` | abort alone | none | `abort/cnv_lodo_<set>_s<seed>` |
+| `pure_neural <set>` | Pure neural | `amg/5in_lodo_<set>_p1` | `abort/cnv_lodo_<set>_unanimous` |
+| `neural_choice <set>` | Neural choice | `amg/learned_reliability_<set>` | `abort/cnv_lodo_<set>_unanimous` |
 
 Every model acts from the first time step. Flow's settings for each arm are listed at the top of
 `bench/run_one.sh`.

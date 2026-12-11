@@ -6,12 +6,15 @@
 OUT is the output folder of bench_neural_cpr_table.sh or compare_neural_cpr.sh (bench/run_all.sh): the
 planned runs are in OUT/jobs.txt, each run in OUT/runs/<run>/.  bench/run_one.sh calls this when a run
 starts and when it ends, so TABLE.md follows the queue; run it by hand at any time.  --print also prints
-the table, --print-all the whole file.
+the overview, --print-all the whole file.
 
 TABLE.md holds
-  1. the table: per deck and model set, Flow's default (mean wall time of its runs) and, per arm, the
-     change of the wall time / the change of the Newton iterations against it, in per cent;
-  2. the arms amg and abort seed by seed;
+  1. the overview: one table, the training decks first (a seen and an unseen row each), then the test
+     decks (in no training set: one unseen row each), each group in run order.  Per row Flow's default
+     (mean wall time and Newton iterations of its runs) and, per arm, the change of the wall time against
+     it with the change of the Newton iterations in brackets, in per cent; then the symbols used and how
+     to read it;
+  2. the arms AMG alone and abort alone seed by seed, when there is more than one seed;
   3. every run: wall time, Newton and linear iterations, failed time-step attempts, attempts the abort
      model gave up, AMG rebuilds where the AMG model picked another setting than Flow's.
 Wall time = "Setup time" + "Simulation time" of flow.log.  The counts come from flow.log and the run's
@@ -29,14 +32,16 @@ from statistics import mean
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
-SEEDED = [("amg", "AMG"), ("abort", "abort")]
-SINGLE = [("pure_neural", "Pure neural (Seed 0 + 3/3)", "5in_lodo_{}_p1.model"),
-          ("neural_choice", "Neural choice + 3/3", "learned_reliability_{}.model")]
+SEEDED = [("amg", "AMG alone"), ("abort", "abort alone")]
+SINGLE = [("pure_neural", "Pure neural", "5in_lodo_{}_p1.model"),
+          ("neural_choice", "Neural choice", "learned_reliability_{}.model")]
 PAPER_LAUNCH = "32 ranks x 2 threads"
+ALL5 = "Norne, SPE9, SPE11A, SPE11B and Smeaheia"
+NUMBER = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five"}
 
 
 def load_decks(path):
-    """bench/decks.txt: [{key, name, held}] in the order of the table's rows."""
+    """bench/decks.txt: [{key, name, held}]."""
     decks = []
     for line in open(path):
         if not line.strip() or line.lstrip().startswith("#"):
@@ -122,6 +127,12 @@ def fmt(v):
     return f"{v:+.1f}".replace("-", "−")
 
 
+def words(items):
+    """'a', 'a and b', 'a, b and c'."""
+    items = list(items)
+    return ", ".join(items[:-1]) + " and " + items[-1] if len(items) > 1 else "".join(items)
+
+
 def reached(d):
     """How far a running Flow run is, from its .PRT file."""
     last = None
@@ -178,11 +189,19 @@ class Folder:
         return (base is not None and r["giveups"] == 0 and r["amgchanged"] == 0
                 and r["newton"] == base["newton"] and r["linear"] == base["linear"])
 
+    def groups(self):
+        """[(title, decks)]: the training decks, then the test decks (in no training set), each in run
+        order (jobs.txt); decks without a planned run are left out."""
+        by_key = {d["key"]: d for d in self.decks}
+        decks = [by_key[k] for k in dict.fromkeys(j[0] for j in self.jobs) if k in by_key]
+        return [(title, ds) for title, ds in (("Training decks", [d for d in decks if d["held"]]),
+                                              ("Test decks", [d for d in decks if not d["held"]])) if ds]
+
     def sets_of(self, deck):
         """(label, set) per row of a deck: a training deck has a seen and an unseen row."""
         if deck["held"]:
-            return [("seen", "all5"), ("**UNSEEN**", deck["held"])]
-        return [("test-only", "all5")]
+            return [("seen", "all5"), ("unseen", deck["held"])]
+        return [("unseen", "all5")]
 
     def planned(self, deck, arm, s):
         return [j for j in self.jobs if j[0] == deck and j[1] == arm and j[2] == s]
@@ -208,105 +227,185 @@ class Folder:
             line += f" **{len(failed)} failed** (not in the table; see \"Every run\"): " + ", ".join(f"`{n}`" for n in failed) + "."
         return line
 
+    def cell(self, good, base, info, part):
+        """(text, rounded wall change or None) of an arm from its finished runs: "=" when the models
+        never acted in any of them."""
+        if all(self.same(r, base) for r in good):
+            info["used"].add("=")
+            info["noise"] += [pct(r["wall"], base["wall"]) for r in good]
+            return "=" + part, None
+        w = round(pct(mean(r["wall"] for r in good), base["wall"]), 1)
+        n = pct(mean(r["newton"] for r in good), base["newton"])
+        return f"{fmt(w)} % ({fmt(n)} %){part}", w
+
     def table(self):
+        """The overview's rows, the seed-by-seed rows, the seeds, and what the legend needs: the symbols
+        used, the wall changes of the "=" runs, the rows where Neural choice repeated Pure neural."""
+        ncol = 3 + len(SEEDED) + len(SINGLE)
         lines, seeds, seed_ids = [], [], sorted({j[3] for j in self.jobs if j[1] in dict(SEEDED)})
-        for deck in self.decks:
-            key = deck["key"]
-            if not any(j[0] == key for j in self.jobs):
-                continue
-            base = self.default_of(key)
-            for label, s in self.sets_of(deck):
-                cells = []   # (text, rounded wall change or None)
-                for arm, head in SEEDED:
-                    jobs = self.planned(key, arm, s)
-                    if not jobs:
-                        cells.append(("not run", None))
-                        continue
-                    rs = {j[3]: self.run(j) for j in jobs}
-                    good = [r for r in rs.values() if self.alone(r)]
+        info = {"used": set(), "noise": [], "twins": []}
+        for title, decks in self.groups():
+            lines.append(f"| **{title}** |" + " |" * (ncol - 1))
+            for deck in decks:
+                key = deck["key"]
+                base = self.default_of(key)
+                for label, s in self.sets_of(deck):
+                    cells = []   # (text, rounded wall change or None)
+                    for arm, head in SEEDED:
+                        jobs = self.planned(key, arm, s)
+                        if not jobs:
+                            cells.append(("not run", None))
+                            continue
+                        rs = {j[3]: self.run(j) for j in jobs}
+                        good = [r for r in rs.values() if self.alone(r)]
+                        if base:
+                            seeds.append(f"| {deck['name']} | {label} | {head} | " + " | ".join(
+                                fmt(pct(rs[i]["wall"], base["wall"])) if self.alone(rs.get(i)) else "–" for i in seed_ids) + " |")
+                        if not base or not good:
+                            cells.append(("not run yet", None))
+                            continue
+                        part = "" if len(good) == len(jobs) else f" ({len(good)}/{len(jobs)})"
+                        if part:
+                            info["used"].add("k/n")
+                        cells.append(self.cell(good, base, info, part))
+                    single = {}
+                    for arm, _, model in SINGLE:
+                        jobs = self.planned(key, arm, s)
+                        if not jobs:
+                            if os.path.exists(os.path.join(self.models, model.format(s))):
+                                cells.append(("not run", None))
+                            else:
+                                cells.append(("—", None))
+                                info["used"].add("—")
+                            continue
+                        r = self.run(jobs[0])
+                        if not base or not self.alone(r):
+                            cells.append(("not run yet" if r is None or r["exit"] == "running" or not base else "no clean run", None))
+                            continue
+                        single[arm] = r
+                        cells.append(self.cell([r], base, info, ""))
+                    a, b = single.get("pure_neural"), single.get("neural_choice")
+                    if a and b and (a["newton"], a["linear"]) == (b["newton"], b["linear"]):
+                        info["twins"].append(f"{deck['name']} {label}")
+                    values = [w for _, w in cells if w is not None]
+                    best = min(values) if values else None
+                    text = [f"**{t}**" if best is not None and best < 0 and w == best else t for t, w in cells]
                     if base:
-                        seeds.append(f"| {deck['name']} | {label} | {head} | " + " | ".join(
-                            fmt(pct(rs[i]["wall"], base["wall"])) if self.alone(rs.get(i)) else "–" for i in seed_ids) + " |")
-                    if not base or not good:
-                        cells.append(("not run yet", None))
-                        continue
-                    w = round(pct(mean(r["wall"] for r in good), base["wall"]), 1)
-                    n = pct(mean(r["newton"] for r in good), base["newton"])
-                    cells.append((f"{fmt(w)} / {fmt(n)}" + ("" if len(good) == len(jobs) else f" ({len(good)}/{len(jobs)})"), w))
-                for arm, _, model in SINGLE:
-                    jobs = self.planned(key, arm, s)
-                    if not jobs:
-                        cells.append(("not run" if os.path.exists(os.path.join(self.models, model.format(s))) else "—", None))
-                        continue
-                    r = self.run(jobs[0])
-                    if not base or not self.alone(r):
-                        cells.append(("not run yet" if r is None or r["exit"] == "running" or not base else "no clean run", None))
-                        continue
-                    w = round(pct(r["wall"], base["wall"]), 1)
-                    cells.append((f"{fmt(w)} / {fmt(pct(r['newton'], base['newton']))}", w))
-                best = min([w for _, w in cells if w is not None] + [0.0])
-                text = [f"**{t}**" if w is not None and w == best and best < 0 else t for t, w in cells]
-                default = (f"{base['wall']:.1f} s" + (" (!)" if base["company"] else "")) if base else "not run yet"
-                lines.append(f"| {deck['name']} | {label} | {default} | " + " | ".join(text) + " |")
-        return lines, seeds, seed_ids
+                        default = f"{base['wall']:.1f} s, Newton {round(base['newton']):,}"
+                        if base["company"]:
+                            default += " (!)"
+                            info["used"].add("!")
+                        if best is not None and best >= 0:   # no arm beats Flow's default
+                            default = f"**{default}**"
+                    else:
+                        default = "not run yet"
+                    lines.append(f"| {deck['name']} | {label} | {default} | " + " | ".join(text) + " |")
+        return lines, seeds, seed_ids, info
+
+    def legend(self, info):
+        used = info["used"]
+        out = ["Each cell is the change in wall time (setup + simulation) against the deck's own default, with "
+               "the Newton change in brackets. Bold marks the quickest arm in a row, or Flow's default where no "
+               "arm beats it." + (" Other symbols:" if used else "")]
+        if "=" in used:
+            lo, hi = min(info["noise"]), max(info["noise"])
+            span = f"{fmt(lo)} %" if fmt(lo) == fmt(hi) else f"{fmt(lo)} % to {fmt(hi)} %"
+            out.append("- \"=\": the models never acted, so the run did exactly the default's iterations. Such runs "
+                       f"came out {span} against the default, which is noise or model overhead.")
+        if "—" in used:
+            have = [d["name"] for _, ds in self.groups() for d in ds if d["held"]
+                    and os.path.exists(os.path.join(self.models, SINGLE[1][2].format(d["held"])))]
+            out.append("- \"—\": there is no model for this cell."
+                       + (f" Neural choice has unseen models for {words(have)} only." if have else ""))
+        if "k/n" in used:
+            out.append("- \"(k/n)\": only k of the n seeds finished cleanly; the cell is their mean.")
+        if "!" in used:
+            out.append("- \"(!)\": every default run of the deck had another Flow run alongside, so the default "
+                       "may be slow.")
+        return out
+
+    def how_to_read(self, info, seed_ids):
+        decks = [d for _, ds in self.groups() for d in ds]
+        held = [d["held"] for d in decks if d["held"]]
+        out = ["How to read it:"]
+        if held:
+            out += [f"- **Seen:** the models were trained with this deck. These are the all5 models, trained on {ALL5}.",
+                    "- **Unseen on a training deck:** the models were trained on the other four training decks only. "
+                    f"In the run names {'these sets are' if len(held) > 1 else 'this set is'} {words(held)}."]
+        if any(not d["held"] for d in decks):
+            out.append("- **Unseen on a test deck:** the deck is in no training set, so it runs with the all5 models"
+                       + ("." if held else f", trained on {ALL5}."))
+        out.append("- **Every model acts from the first time step.**")
+        if seed_ids:
+            seeds = f"seed {seed_ids[0]}" if len(seed_ids) == 1 else f"the mean of seeds {words(str(i) for i in seed_ids)}"
+            out.append(f"- **AMG alone, abort alone:** the neural AMG model or the neural abort model on its own; {seeds}.")
+        out += ["- **Pure neural:** the seed-0 neural AMG model paired with the three-of-three neural abort model, "
+                "which gives up on a step only when all three abort seed models agree.",
+                "- **Neural choice:** a neural AMG model with a learned fallback (the seed-0 model where the linear "
+                "system looks like a training deck, else a fixed setting or Flow's default), paired with the same "
+                "three-of-three abort model."
+                + (f" In {words(info['twins'])} it did exactly the same Newton and linear iterations as Pure neural, "
+                   "so there the gap between the two columns is noise." if info["twins"] else "")]
+        return out
 
     def every_run(self):
         out = []
-        for deck in self.decks:
-            jobs = [j for j in self.jobs if j[0] == deck["key"]]
-            if not jobs:
-                continue
-            base = self.default_of(deck["key"])
-            out += [f"### {deck['name']}", "",
-                    "| Run | Wall, s | Change | Newton | Linear | Failed attempts: linear / Newton | Give-ups | AMG picks changed | Note |",
-                    "|---|---:|---:|---:|---:|---:|---:|---:|---|"]
-            for j in jobs:
-                r = self.run(j)
-                name = f"`{run_name(j)}`"
-                if r is None:
-                    out.append(f"| {name} | – | – | – | – | – | – | – | not run yet |")
-                    continue
-                if not ok(r):
-                    note = "running" if r["exit"] == "running" else f"**failed** (exit {r['exit']}): see flow.log in its folder"
-                    out.append(f"| {name} | – | – | {r['newton'] if r['newton'] is not None else '–'} | "
-                               f"{r['linear'] if r['linear'] is not None else '–'} | – | – | – | {note} |")
-                    continue
-                default = j[1] == "default"
-                notes = []
-                if not self.alone(r, 0 if default else 1):
-                    notes.append(f"another Flow run alongside ({r['procs']} Flow processes seen): not in the means")
-                elif not default and self.same(r, base):
-                    notes.append("the models never acted: the default's iterations")
-                change = "–" if default or not base else fmt(pct(r["wall"], base["wall"])) + " %"
-                amg = "–" if default or not r["amg"] else f"{r['amgchanged']} of {r['amg']}"
-                out.append(f"| {name} | {r['wall']:.1f} | {change} | {r['newton']:,} | {r['linear']:,} | "
-                           f"{r['linfail']} / {r['newtonfail']} | {r['giveups']} | {amg} | {'; '.join(notes)} |")
-            out.append("")
+        for _, decks in self.groups():
+            for deck in decks:
+                jobs = [j for j in self.jobs if j[0] == deck["key"]]
+                base = self.default_of(deck["key"])
+                out += [f"### {deck['name']}", "",
+                        "| Run | Wall, s | Change | Newton | Linear | Failed attempts: linear / Newton | Give-ups | AMG picks changed | Note |",
+                        "|---|---:|---:|---:|---:|---:|---:|---:|---|"]
+                for j in jobs:
+                    r = self.run(j)
+                    name = f"`{run_name(j)}`"
+                    if r is None:
+                        out.append(f"| {name} | – | – | – | – | – | – | – | not run yet |")
+                        continue
+                    if not ok(r):
+                        note = "running" if r["exit"] == "running" else f"**failed** (exit {r['exit']}): see flow.log in its folder"
+                        out.append(f"| {name} | – | – | {r['newton'] if r['newton'] is not None else '–'} | "
+                                   f"{r['linear'] if r['linear'] is not None else '–'} | – | – | – | {note} |")
+                        continue
+                    default = j[1] == "default"
+                    notes = []
+                    if not self.alone(r, 0 if default else 1):
+                        notes.append(f"another Flow run alongside ({r['procs']} Flow processes seen): not in the means")
+                    elif not default and self.same(r, base):
+                        notes.append("the models never acted: the default's iterations")
+                    change = "–" if default or not base else fmt(pct(r["wall"], base["wall"])) + " %"
+                    amg = "–" if default or not r["amg"] else f"{r['amgchanged']} of {r['amg']}"
+                    out.append(f"| {name} | {r['wall']:.1f} | {change} | {r['newton']:,} | {r['linear']:,} | "
+                               f"{r['linfail']} / {r['newtonfail']} | {r['giveups']} | {amg} | {'; '.join(notes)} |")
+                out.append("")
         return out
 
     def text(self):
         now = datetime.datetime.now()
-        lines, seeds, seed_ids = self.table()
-        nseeds = len(seed_ids)
+        lines, seeds, seed_ids, info = self.table()
         launch = self.launch + ("" if self.launch.startswith(PAPER_LAUNCH) else
                                 " (iteration counts differ from the 32-rank runs of the paper)")
-        out = [f"# Neural CPR table: {os.path.basename(self.out)}, written {now:%Y-%m-%d %H:%M}", "",
-               self.status(now), "",
-               f"Launch: {launch}. Cell = change of the wall time (setup + simulation) / change of the Newton "
-               "iterations, in per cent, against Flow's default of this folder (mean of its default runs). "
-               "AMG = neural AMG model alone; abort = neural abort model alone "
-               f"(both: mean of {nseeds} seed{'s' if nseeds != 1 else ''}). Pure neural = Seed 0 neural AMG model + "
-               "three-of-three neural abort model. Neural choice = neural AMG model with a learned fallback + "
-               "three-of-three neural abort model. Every model acts from the first time step. Models: seen = "
-               "trained with the deck (set all5), UNSEEN = trained without it (the deck's hold-out set), test-only "
-               "= the deck is in no training set (set all5). Bold = quickest arm of the row, where it beats Flow's "
-               "default. \"—\" = no model (Neural choice has hold-out models for SPE11A and SPE11B only); (k/n) = "
-               "k of n seeds finished; (!) = every default run had another Flow run alongside.", "",
-               "| Deck | Models | Flow default | " + " | ".join(h for _, h in SEEDED) + " | "
-               + " | ".join(h for _, h, _ in SINGLE) + " |",
-               "|---|---|---:|" + "---:|" * (len(SEEDED) + len(SINGLE))] + lines
-        if seeds:
-            out += ["", "## AMG and abort, every seed (change of the wall time, per cent)", "",
+        counts = sorted({sum(1 for j in self.jobs if j[0] == d["key"] and j[1] == "default")
+                         for _, ds in self.groups() for d in ds})
+        plan = []
+        if counts and counts[-1]:
+            n = (NUMBER.get(counts[0], str(counts[0])) if len(counts) == 1 else f"{counts[0]}–{counts[-1]}")
+            plan.append(f"{n} default run{'' if counts == [1] else 's'} per deck")
+        if seed_ids:
+            plan.append("AMG alone and abort alone " + (f"from seed {seed_ids[0]}" if len(seed_ids) == 1 else
+                                                         f"averaged over seeds {words(str(i) for i in seed_ids)}"))
+        intro = f"Written {now:%Y-%m-%d %H:%M}. {self.status(now)} Launch: {launch}."
+        if plan:
+            intro += " " + "; ".join(plan)[0].upper() + "; ".join(plan)[1:] + "."
+        head = ["Deck", "Models", "Flow's default"] + [h for _, h in SEEDED] + [h for _, h, _ in SINGLE]
+        out = [f"# Neural CPR table: {os.path.basename(self.out)}", "", intro, ""] + self.legend(info) + [
+               "", "| " + " | ".join(head) + " |", "|" + "---|" * len(head)] + lines + [
+               ""] + self.how_to_read(info, seed_ids) + [
+               "", "Below the table, \"Every run\" has a table per deck with every run's wall time, Newton and linear "
+               "iterations, failed attempts, give-ups and AMG picks."]
+        if len(seed_ids) > 1 and seeds:
+            out += ["", "## AMG alone and abort alone, every seed (change of the wall time, per cent)", "",
                     "| Deck | Models | Arm | " + " | ".join(f"Seed {i}" for i in seed_ids) + " |",
                     "|---|---|---|" + "---:|" * len(seed_ids)] + seeds
         top = len(out)

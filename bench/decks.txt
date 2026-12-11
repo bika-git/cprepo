@@ -2,7 +2,7 @@
 #
 #   key | name in the table | model set trained without it | deck file | run cap | Flow options
 #
-# model set trained without it   a training deck has a hold-out set: it runs twice, with that set (UNSEEN)
+# model set trained without it   a training deck has a hold-out set: it runs twice, with that set (unseen)
 #                                and with all5 (seen).  "-" = the deck is in no training set: it runs once,
 #                                with all5.
 # deck file                      under the decks folder (decks/ after setup_bench_env.sh, or DECKS=<folder>),
@@ -17,7 +17,7 @@
 spe11a     | SPE11A      | noSPE11A   | spe11pyopm/SPE11A.DATA | 3600 | -
 spe11b     | SPE11B      | noSPE11B   | spe11b/SPE11B.DATA | 3600 | -
 spe9       | SPE9        | noSPE9     | spe9/SPE9.DATA | 3600 | -
-spe10mod01 | SPE10 MOD01 | -          | spe10/SPE10-MOD01-01.DATA | 3600 | -
+spe10mod01 | SPE10 MOD01-01 | -        | spe10/SPE10-MOD01-01.DATA | 3600 | -
 norne      | Norne       | noNORNE    | norne/NORNE_ATW2013.DATA | 3600 | -
 norne_msw  | Norne MSW   | -          | norne/NORNE_ATW2013_1A_MSW.DATA | 3600 | -
 smeaheia   | Smeaheia    | noSMEAHEIA | simulation_models_SMEAHEIA/Simulation_Models_SMEAHEIA/data/Gassnova_simulation_model_FF_SMEAHEIA_21.DATA | 3600 | -

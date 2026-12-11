@@ -7,7 +7,7 @@
 #   2. for each seed of SEEDS and each model set of the deck: the arms amg and abort;
 #   3. for each model set of the deck: the arms pure_neural and neural_choice (one model per set, no
 #      seeds), where the set has the arm's model (neural_choice: all5, noSPE11A, noSPE11B).
-# Model sets of a deck (bench/decks.txt): a training deck runs with the set trained without it (UNSEEN)
+# Model sets of a deck (bench/decks.txt): a training deck runs with the set trained without it (unseen)
 # and with all5 (seen); a deck in no training set runs with all5.  The arms, their model files and Flow's
 # settings: bench/run_one.sh.
 #
@@ -134,7 +134,7 @@ what_of() {   # "deck: <deck>  arm: <arm>" of a run, for the screen
         held=$(deck_field "$d" 3)
         if [[ "$s" != all5 ]]; then w+=", unseen"
         elif [[ -n "$held" && "$held" != - ]]; then w+=", seen"
-        else w+=", test-only"; fi
+        else w+=", test deck"; fi
         if [[ -n "$i" ]]; then w+=", seed $i"; fi
     fi
     printf 'deck: %-11s arm: %-28s' "$d" "$w"

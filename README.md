@@ -66,25 +66,26 @@ Per deck: Flow's default (the neural code switched off; three runs) and four arm
 
 | Column | What runs | Runs |
 |---|---|---|
-| Flow default | Flow as it is | 3 |
-| AMG | neural AMG model alone | 3 seeds |
-| abort | neural abort model alone | 3 seeds |
-| Pure neural (Seed 0 + 3/3) | the Seed 0 neural AMG model + the three-of-three neural abort model (gives up only when all three abort seed models agree) | 1 |
-| Neural choice + 3/3 | neural AMG model with a learned fallback (the Seed 0 model where the linear system looks like a training deck, else a fixed setting or Flow's default) + the three-of-three neural abort model | 1 |
+| Flow's default | Flow as it is | 3 |
+| AMG alone | neural AMG model alone | 3 seeds |
+| abort alone | neural abort model alone | 3 seeds |
+| Pure neural | the Seed 0 neural AMG model + the three-of-three neural abort model (gives up only when all three abort seed models agree) | 1 |
+| Neural choice | neural AMG model with a learned fallback (the Seed 0 model where the linear system looks like a training deck, else a fixed setting or Flow's default) + the three-of-three neural abort model | 1 |
 
-A cell is the change of the wall time / the change of the Newton iterations against Flow's default on the
-same machine with the same launch, in per cent. Wall time = Flow's setup time + simulation time.
+A cell is the change of the wall time, with the change of the Newton iterations in brackets, against
+Flow's default on the same machine with the same launch, in per cent. Wall time = Flow's setup time +
+simulation time.
 
 The models were trained on five decks, and once more with each of the five left out:
 
 | Deck | In the table as | Models used |
 |---|---|---|
-| Norne, SPE9, SPE11A, SPE11B, Smeaheia | **seen** and **UNSEEN** (two rows) | seen: `all5`, trained on all five. UNSEEN: the set trained without the deck (`noNORNE`, ...). |
-| SPE10 MOD01-01, Norne MSW, Sleipner | test-only (one row) | `all5`; the deck is in no training set |
+| Norne, SPE9, SPE11A, SPE11B, Smeaheia | Training decks: a **seen** and an **unseen** row | seen: `all5`, trained on all five. unseen: the set trained without the deck (`noNORNE`, ...). |
+| SPE10 MOD01-01, Norne MSW, Sleipner | Test decks: one **unseen** row | `all5`; the deck is in no training set |
 
-Neural choice has hold-out models for SPE11A and SPE11B only, so it has no unseen row on SPE9, Norne and
-Smeaheia. In all: 24 default runs, 39 AMG, 39 abort, 13 pure neural, 10 Neural choice. `models/README.md`
-lists the model files; the top of `bench/run_one.sh` lists Flow's settings for each arm.
+Neural choice has hold-out models for SPE11A and SPE11B only, so its cell in the unseen rows of SPE9, Norne
+and Smeaheia is "—". In all: 24 default runs, 39 AMG, 39 abort, 13 pure neural, 10 Neural choice.
+`models/README.md` lists the model files; the top of `bench/run_one.sh` lists Flow's settings for each arm.
 
 ## A deck of your own
 
@@ -93,7 +94,7 @@ Any deck of your own is in no training set: the models (`all5`) are used on it a
 ```bash
 ./compare_neural_cpr.sh --deck /path/to/CASE.DATA          # Flow's default and the four arms: 5 runs
 ./compare_neural_cpr.sh --deck /path/to/CASE.DATA --seeds "0 1 2" --default-runs 3    # as the table
-./run_neural_cpr.sh --deck /path/to/CASE.DATA              # one run: Neural choice + 3/3
+./run_neural_cpr.sh --deck /path/to/CASE.DATA              # one run: Neural choice
 ./run_neural_cpr.sh --deck /path/to/CASE.DATA --arm pure_neural
 ```
 
