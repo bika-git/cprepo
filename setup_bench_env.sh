@@ -34,8 +34,8 @@
 #
 # What this does:
 #   1. Clones the Dune modules (DUNE_VERSION, v2.11.0), opm-common and opm-grid
-#      (upstream OPM, OPM_RELEASE = release/2026.10), opm-simulators (bika-git, lodo-7arms
-#      = neural-cpr-cnv-2026.10 at dfe494fdd, based on the 2026.10 final release) and the decks (bika-git/decks:
+#      (upstream OPM, OPM_RELEASE = release/2026.10), opm-simulators (bika-git, neural-cpr-paper-v1
+#      = lodo-7arms = neural-cpr-cnv-2026.10 at dfe494fdd, based on the 2026.10 final release) and the decks (bika-git/decks:
 #      Norne, SPE9, SPE11A/B, SPE10, Drogon, Smeaheia, Sleipner and the spe11_decks
 #      collection), and unpacks Sleipner's gzipped grid file
 #   2. Builds the Dune modules via dunecontrol
@@ -78,8 +78,9 @@ OPM_RELEASE=release/2026.10
 # fa8b05067 (opm-grid).  Set OPM_COMMON_COMMIT= OPM_GRID_COMMIT= to follow the branch.
 OPM_COMMON_COMMIT=${OPM_COMMON_COMMIT-f1caa59f177c50edc7ff75421c6e089822ebefa9}
 OPM_GRID_COMMIT=${OPM_GRID_COMMIT-c948fced251327be37c69a15263cb25ce1efa3b5}
-# lodo-7arms of bika-git/opm-simulators: the same commit as its neural-cpr-cnv-2026.10 (dfe494fdd)
-OPM_SIM_BRANCH=lodo-7arms
+# neural-cpr-paper-v1 of bika-git/opm-simulators, named like this branch: the same commit as its
+# lodo-7arms and neural-cpr-cnv-2026.10 (dfe494fdd)
+OPM_SIM_BRANCH=neural-cpr-paper-v1
 # opm-simulators: the commit of the published results (497afcc63989) plus the
 # switch OPM_CPR_ABORT_AFTER_FAILURE (ce00bf81e) and the neural abort inside the
 # linear solve of the paper campaign (dfe494fdd, switches OPM_CPR_LINABORT_*);

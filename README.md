@@ -216,8 +216,9 @@ train/
   programs/                 the training programs, from opm-simulators
 ```
 
-Flow itself is built from `github.com/bika-git/opm-simulators` at the commit `setup_bench_env.sh` pins
-(OPM 2026.10 release plus the neural CPR code); the decks come from `github.com/bika-git/decks`.
+Flow itself is built from `github.com/bika-git/opm-simulators`, branch `neural-cpr-paper-v1` (named like
+this branch), at the commit `setup_bench_env.sh` pins (OPM 2026.10 release plus the neural CPR code); the
+decks come from `github.com/bika-git/decks`.
 
 ## What is on other branches
 
