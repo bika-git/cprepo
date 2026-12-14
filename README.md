@@ -75,8 +75,8 @@ Per deck: Flow's default (the neural code switched off; three runs) and five arm
 | AMG alone | neural AMG model alone | 3 seeds |
 | abort alone | neural abort model alone | 3 seeds |
 | Pure neural | the Seed 0 neural AMG model + the three-of-three neural abort model (gives up only when all three abort seed models agree) | 1 |
-| Neural choice | neural AMG model with a learned fallback (the Seed 0 model where the linear system looks like a training deck, else a fixed setting or Flow's default) + the three-of-three neural abort model | 1 |
-| Neural choice (Fallback to Flow default only) | the same, except that where the linear system does not look like a training deck it always takes Flow's default setting, never the fixed tuned setting (damping 1.3, coarsening target 1200) + the three-of-three neural abort model; elsewhere it repeats Neural choice | 1 |
+| Neural, tuned fallback | neural AMG model with a tuned fallback (the Seed 0 model where the linear system looks like a training deck, else a fixed tuned setting or Flow's default) + the three-of-three neural abort model | 1 |
+| Neural, default fallback | the same, except that where the linear system does not look like a training deck it always takes Flow's default setting, never the fixed tuned setting (damping 1.3, coarsening target 1200) + the three-of-three neural abort model; elsewhere it repeats Neural, tuned fallback | 1 |
 
 A cell is the change of the wall time, with the change of the Newton iterations in brackets, against
 Flow's default on the same machine with the same launch, in per cent. Wall time = Flow's setup time +
@@ -89,9 +89,9 @@ The models were trained on five decks, and once more with each of the five left 
 | Norne, SPE9, SPE11A, SPE11B, Smeaheia | Training decks: a **seen** and an **unseen** row | seen: `all5`, trained on all five. unseen: the set trained without the deck (`noNORNE`, ...). |
 | SPE10 MOD01-01, Norne MSW, Sleipner | Test decks: one **unseen** row | `all5`; the deck is in no training set |
 
-Every model set has its Neural choice models, so both Neural choice columns have a cell in every row. In
-all: 24 default runs, 39 AMG, 39 abort, 13 pure neural, 13 Neural choice, 13 Neural choice with the
-fallback to Flow default only.
+Every model set has its two fallback models, so both fallback columns have a cell in every row. In
+all: 24 default runs, 39 AMG, 39 abort, 13 pure neural, 13 with the tuned fallback, 13 with the default
+fallback.
 `models/README.md` lists the model files; the top of `bench/run_one.sh` lists Flow's settings for each arm.
 
 ## The SPE11A and SPE11B tables
@@ -107,7 +107,7 @@ with its change against Flow's default and the Newton and linear iterations, fai
 | Section | Rows |
 |---|---|
 | Flow default | three runs |
-| Neural choice | Neural choice; Neural choice (Fallback to Flow default only) |
+| Neural with fallback | Neural, tuned fallback; Neural, default fallback |
 | Pure neural | the Seed 0 neural AMG model + the three-of-three neural abort model |
 | Abort alone | three-of-three; two-of-three; each seed; each seed and the three-of-three model waiting for the first linear-solver failure |
 | AMG alone | each seed from the first time step; each seed waiting for the first linear-solver failure |
@@ -127,7 +127,7 @@ Any deck of your own is in no training set: the models (`all5`) are used on it a
 ```bash
 ./tools/compare_neural_cpr.sh --deck /path/to/CASE.DATA          # Flow's default and the five arms: 6 runs
 ./tools/compare_neural_cpr.sh --deck /path/to/CASE.DATA --seeds "0 1 2" --default-runs 3    # as the table
-./tools/run_neural_cpr.sh --deck /path/to/CASE.DATA              # one run: Neural choice
+./tools/run_neural_cpr.sh --deck /path/to/CASE.DATA              # one run: Neural, tuned fallback
 ./tools/run_neural_cpr.sh --deck /path/to/CASE.DATA --arm pure_neural
 ```
 
@@ -144,7 +144,7 @@ attempts, give-ups and AMG picks. `--help` lists the options of both (`--np`, `-
 It unpacks the recorded Flow output of the training runs (`train/data/`, 14 MB), checks every file against
 its checksum, trains the 18 neural AMG models and the 18 neural abort models, builds the six three-of-three
 and the six two-of-three abort models, the two fixed AMG settings of the SPE11 tables and the twelve AMG models
-with a learned fallback (six for each Neural choice column), and compares all 62 with `models/`.
+with a fallback (six for each fallback column), and compares all 62 with `models/`.
 With numpy 1.26.4 and scipy 1.11.4 (`train/requirements.txt`) they come out byte for byte. With another
 numpy or BLAS library the abort models still do, but the AMG models can come out with other weights; the
 script names the files that differ and by how much. The new models are in `tmp/train_neural_cpr/models`;
@@ -166,8 +166,8 @@ where it fits. On another machine the scripts pick a launch that fits and say so
   links (`build/BUILD_COMMITS.txt` names it), not on pinning. They match the runs of the paper at 32 ranks
   with OpenBLAS.
 - The models were trained on runs at 32 ranks. At another rank count they see other input values and can
-  decide differently: on SPE9 at 4 ranks, Neural choice takes its fallback (Flow's default setting), where
-  at 32 ranks it uses the Seed 0 model.
+  decide differently: on SPE9 at 4 ranks, the arm with the tuned fallback takes its fallback (Flow's
+  default setting), where at 32 ranks it uses the Seed 0 model.
 - Wall times belong to the machine and the launch. An output folder holds one launch only.
 - A pinned run needs the machine to itself. By default a run waits until no other Flow process runs on the
   machine (`WAIT_QUIET=0` switches that off), and a run that had company is flagged in `TABLE.md` and left
@@ -209,7 +209,7 @@ train/
   build_unanimous_abort.py  builds the three-of-three abort models
   build_majority_abort.py   builds the two-of-three abort models
   build_fixed_amg.py        builds the fixed AMG settings as model files
-  train_reliability_selector.py   trains the AMG models with a learned fallback
+  train_reliability_selector.py   trains the AMG models with a fallback
   states/  training_windows.csv   its inputs
   training.json             its fitted values for the models in models/
   unpack_data.py  check_models.py

@@ -10,21 +10,22 @@
 #                  anyway; three seeds
 #   Pure neural    the Seed 0 neural AMG model + the three-of-three neural abort model (gives up only when
 #                  all three abort seed models agree); one run
-#   Neural choice  neural AMG model with a learned fallback (the Seed 0 model where the linear system
-#                  looks like a training deck, else a fixed setting) + the three-of-three neural abort
-#                  model; one run
-#   Neural choice (Fallback to Flow default only)
+#   Neural, tuned fallback
+#                  neural AMG model with a tuned fallback (the Seed 0 model where the linear system
+#                  looks like a training deck, else a fixed tuned setting or Flow's default) + the
+#                  three-of-three neural abort model; one run
+#   Neural, default fallback
 #                  the same, except that where the linear system does not look like a training deck it
 #                  always takes Flow's default setting, never the fixed tuned setting (damping 1.3,
 #                  coarsening target 1200) + the three-of-three neural abort model; one run.  Elsewhere it
-#                  repeats Neural choice.
+#                  repeats Neural, tuned fallback.
 # Every model acts from the first time step.
 # Models: models/ (models/README.md).  all5 = trained on Norne, SPE9, SPE11A, SPE11B and Smeaheia;
 # no<DECK> = the same without that deck.  A training deck runs with all5 (seen) and with its no<DECK> set
 # (unseen); SPE10 MOD01-01, Norne MSW and Sleipner are test decks, in no training set (unseen).
 #
-# 141 runs (24 default, 39 AMG, 39 abort, 13 pure neural, 13 Neural choice, 13 Neural choice with the
-# fallback to Flow default only): about 5 h at 32 ranks x 2 threads, Sleipner (about 2 h) last.
+# 141 runs (24 default, 39 AMG, 39 abort, 13 pure neural, 13 with the tuned fallback, 13 with the default
+# fallback): about 5 h at 32 ranks x 2 threads, Sleipner (about 2 h) last.
 #
 # Before: ./setup_bench_env.sh (builds build/opm-simulators/bin/flow, checks out decks/).
 # Usage:

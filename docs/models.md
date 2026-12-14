@@ -77,21 +77,21 @@ attempts the model usually never fires, and the run is then identical to Flow's 
 **What it learned from.** The debug logs of the same sweep runs: every Newton iteration of every attempt,
 labelled with whether the attempt was cut in the end.
 
-**Three of three.** The table's "Pure neural" and "Neural choice" columns use one file that holds the
+**Three of three.** The table's "Pure neural" and "Neural, tuned fallback" columns use one file that holds the
 three abort seed models and returns the lowest of their outputs: Flow gives up only when all three agree.
 It gives up less often than a single seed model and is less likely to end an attempt that would have
 converged.
 
-## The neural AMG model with a learned fallback ("Neural choice")
+## The neural AMG model with a tuned fallback ("Neural, tuned fallback")
 
 The neural AMG model does well on decks like the ones it was trained on and can cost time on others
-(`docs/results_analysis.md`). Neural choice puts a check in front of it.
+(`docs/results_analysis.md`). Neural with tuned fallback puts a check in front of it.
 
 **The check.** Three numbers describe the linear system: nonzeros per matrix row, block size, number of
 phases. They are the same at every rebuild of a run, so a run takes one branch from start to end.
 
 - If the system looks like one of the training decks, the Seed 0 neural AMG model decides, with its
-  weights unchanged. On such a deck Neural choice and Pure neural are the same run.
+  weights unchanged. On such a deck Neural with tuned fallback and Pure neural are the same run.
 - If not, a fallback decides: either one fixed setting (damping 1.3, target 1200) or Flow's default,
   whichever the nearest training decks suggest is better.
 

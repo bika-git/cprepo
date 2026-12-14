@@ -7,10 +7,10 @@
 #   bench/run_one.sh <deck> amg <set> <seed>      neural AMG model alone
 #   bench/run_one.sh <deck> abort <set> <seed>    neural abort model alone
 #   bench/run_one.sh <deck> pure_neural <set>     Seed 0 neural AMG model + three-of-three neural abort model
-#   bench/run_one.sh <deck> neural_choice <set>   neural AMG model with a learned fallback + three-of-three
+#   bench/run_one.sh <deck> neural_choice <set>   neural AMG model with a tuned fallback + three-of-three
 #                                                 neural abort model
 #   bench/run_one.sh <deck> neural_choice_default_fallback <set>
-#                                                 the same, with the fallback to Flow's default setting only
+#                                                 the same with a default fallback: Flow's default setting only
 #                                                 (never the tuned setting) + three-of-three neural abort model
 #   bench/run_one.sh <deck> custom                your own model files: AMG_MODEL and / or ABORT_MODEL
 #   bench/run_one.sh summary [pattern]            one line per run in RUNS_DIR

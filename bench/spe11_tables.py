@@ -39,7 +39,7 @@ SEEDED = ('amg', 'abort', 'amg_after_failure', 'abort_after_failure')
 NOTES = [
     'Waits for the first linear-solver failure: the model acts only from the first failed linear solve of the '
     'run on (before it, Flow as it is).',
-    'Fixed 1.3/1200 is the fixed setting of Neural choice\'s fallback (the best setting of SPE11B\'s sweep); '
+    'Fixed 1.3/1200 is the setting of the tuned fallback (the best setting of SPE11B\'s sweep); '
     'fixed 1.6/600 is the best setting of SPE11A\'s sweep. Fixed settings through a model file: the setting at '
     'every rebuild of the CPR preconditioner, Flow\'s default setting after a failed linear solve (as with the '
     'neural AMG models).',
@@ -138,11 +138,11 @@ def row_template(deck, held, jobs):
         return {'seen': [(deck, arm, 'all5', seed)], 'unseen': [(deck, arm, held, seed)]}
 
     rows = [
-        ('Neural choice', 'Neural choice (learned fallback + 3/3 abort)', pair('neural_choice')),
-        ('Neural choice', 'Neural choice, fallback to Flow default only (+ 3/3 abort)',
+        ('Neural with fallback', 'Neural, tuned fallback (+ 3/3 abort)', pair('neural_choice')),
+        ('Neural with fallback', 'Neural, default fallback (+ 3/3 abort)',
          pair('neural_choice_default_fallback')),
         ('Pure neural', 'Pure neural (Seed 0 AMG + 3/3 abort)', pair('pure_neural')),
-        ('Abort alone', 'Abort 3/3 (unanimous; Neural choice\'s abort model)', pair('abort_unanimous')),
+        ('Abort alone', 'Abort 3/3 (unanimous; the abort model of the fallback arms)', pair('abort_unanimous')),
         ('Abort alone', 'Abort 2 of 3 (majority)', pair('abort_majority')),
         *[('Abort alone', f'Abort seed {s}', seeded('abort', s)) for s in seeds],
         *[('Abort alone', f'Abort seed {s}, waits for the first linear-solver failure',

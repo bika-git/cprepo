@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # run_neural_cpr.sh: one Flow run on a deck of your own with the neural models of this repository.
 #
-#   ./tools/run_neural_cpr.sh --deck CASE.DATA                      Neural choice: the default arm
+#   ./tools/run_neural_cpr.sh --deck CASE.DATA                      Neural, tuned fallback: the default arm
 #   ./tools/run_neural_cpr.sh --deck CASE.DATA --arm pure_neural
 #   ./tools/run_neural_cpr.sh --deck CASE.DATA --arm default        Flow's default, for comparison
 #   ./tools/run_neural_cpr.sh --deck CASE.DATA --np 8 -- --enable-tuning=true
@@ -23,7 +23,7 @@ the models are used on it as on an unseen deck.
 
   --deck PATH         the deck
   --arm NAME          what runs (default: neural_choice)
-                        neural_choice  neural AMG model with a learned fallback
+                        neural_choice  neural AMG model with a tuned fallback
                                        + three-of-three neural abort model
                         neural_choice_default_fallback
                                        the same, except that on a system unlike the training decks

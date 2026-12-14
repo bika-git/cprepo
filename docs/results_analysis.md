@@ -11,9 +11,9 @@ machine has other wall times. Statements marked *hypothesis* fit the runs but we
 
 Change of the wall time (setup + simulation) against Flow's default; in brackets the change of the Newton
 iterations. "=" means the model never acted and the run is Flow's default. AMG alone and abort alone: mean
-of three seeds against the mean of three default runs. Pure neural and Neural choice: one or two runs.
+of three seeds against the mean of three default runs. Pure neural and Neural with tuned fallback: one or two runs.
 
-| Deck | Models | Default: wall, failed attempts (linear / Newton), linear its per Newton | AMG alone | abort alone | Pure neural | Neural choice |
+| Deck | Models | Default: wall, failed attempts (linear / Newton), linear its per Newton | AMG alone | abort alone | Pure neural | Neural, tuned fallback |
 |---|---|---|---:|---:|---:|---:|
 | SPE9 | seen | 3.1 s, 0 / 0, 1.8 | −13.3 % (+0.0) | = | −12.4 % | −11.7 % |
 | SPE9 | **unseen** | | −4.8 % (+0.1) | = | −4.4 % | — |
@@ -121,16 +121,16 @@ the third takes 1.3 at 72 %.
 
 What this means for a new deck: expect the unseen rows, not the seen ones.
 
-## Pure neural against Neural choice
+## Pure neural against Neural with tuned fallback
 
-Neural choice is Pure neural with a check in front of the AMG model (`docs/models.md`): on a linear system
+Neural with tuned fallback is Pure neural with a check in front of the AMG model (`docs/models.md`): on a linear system
 that looks like a training deck the same network decides; otherwise a fallback does.
 
 - **Same decisions, same result** wherever the check says "familiar": every seen row, Norne MSW and
   Sleipner (whose matrix looks like Smeaheia's). The small differences in the table are timing noise.
 - **Better on unseen SPE11A and SPE11B** (−26.7 % against −13.0 %, −10.1 % against −3.1 %). The check says
   "unfamiliar" and the fallback takes the fixed setting 1.3 / 1200. So on these two rows the gain of
-  Neural choice comes from one fixed AMG setting and the abort model, not from the AMG network. The
+  Neural with tuned fallback comes from one fixed AMG setting and the abort model, not from the AMG network. The
   fallback knows that this setting pays because the other SPE11 deck is in the training.
 - **Worse on SPE10 MOD01-01** (−2.1 % against −11.4 %). The check says "unfamiliar" and takes the fixed
   setting, where the network would have done better.
@@ -144,16 +144,16 @@ that looks like a training deck the same network decides; otherwise a fallback d
 - On the SPE11 decks a small change early in the run leads to another sequence of time steps, and the
   wall time of otherwise equal set-ups moves by about ±5 %.
 - Seeds differ too: on Norne MSW the three AMG seed models give −9 %, −2 % and −19 %.
-- Pure neural and Neural choice are single models with one or two runs per cell.
+- Pure neural and Neural with tuned fallback are single models with one or two runs per cell.
 
 Differences below about 5 % should not be read as a result. That covers Smeaheia seen (+2 to +5 %), the
-order of the two SPE11B abort rows and every difference between Pure neural and Neural choice on a seen
+order of the two SPE11B abort rows and every difference between Pure neural and Neural with tuned fallback on a seen
 row.
 
 ## Outside the table: one more test deck
 
 The Statoil sector deck of the Smeaheia dataset (in no training set; one run each, same machine and
-launch): Neural choice is 11 % slower than Flow's default. Flow's default has 26 failed attempts there; the
+launch): Neural with tuned fallback is 11 % slower than Flow's default. Flow's default has 26 failed attempts there; the
 run with the models has 44, of which 28 are attempts the abort model ended. Most likely this is the
 false-alarm case of the abort model; the two models were not run separately on this deck.
 
@@ -175,7 +175,7 @@ thumb from the nine decks above, not a tested rule:
 - Five training decks. Every statement about unseen decks rests on leaving one of five out, and on three
   test decks.
 - All runs at 32 ranks on one machine. The models' inputs do not depend on the rank count, the iteration
-  counts of a run do, and the check of Neural choice does a little (`docs/models.md`).
+  counts of a run do, and the check of Neural with tuned fallback does a little (`docs/models.md`).
 - The AMG model chooses among nine settings of two AMG numbers. Other parts of the preconditioner were
   not varied.
 - The results of a run with the models are those of another time-step path through the same equations and

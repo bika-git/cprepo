@@ -28,7 +28,7 @@ Norne, SPE9, SPE11A, SPE11B and Smeaheia) are used on it as on an unseen deck.
                         amg            neural AMG model alone, per seed
                         abort          neural abort model alone, per seed
                         pure_neural    Seed 0 neural AMG model + three-of-three neural abort model
-                        neural_choice  neural AMG model with a learned fallback
+                        neural_choice  neural AMG model with a tuned fallback
                                        + three-of-three neural abort model
                         neural_choice_default_fallback
                                        the same, except that on a system unlike the training decks

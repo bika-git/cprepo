@@ -15,10 +15,10 @@
 #      two-of-three neural abort models, from the abort models of step 2 (nothing is trained: the three
 #      seeds' weights in one file); train/build_fixed_amg.py: the two fixed AMG settings of the SPE11 tables
 #      as model files (nothing is trained)
-#   4. train/train_reliability_selector.py: the six neural AMG models with a learned fallback ("Neural
-#      choice", one per model set), from the Seed 0 AMG models of step 2, train/states/ and
-#      train/training_windows.csv, and the six with the fallback to Flow default only (the same models,
-#      the fixed setting taken out)
+#   4. train/train_reliability_selector.py: the six neural AMG models with a tuned fallback ("Neural,
+#      tuned fallback", one per model set), from the Seed 0 AMG models of step 2, train/states/ and
+#      train/training_windows.csv, and the six with a default fallback ("Neural, default fallback": the
+#      same models, the fixed tuned setting taken out)
 #   5. train/check_models.py: compares the 62 new models and their .meta files with models/md5.txt
 # train/README.md says where each part of the data comes from.
 #
@@ -62,7 +62,7 @@ python3 "$T/build_unanimous_abort.py" "$OUT/models/abort" || die "step 3 failed"
 python3 "$T/build_majority_abort.py" "$OUT/models/abort" || die "step 3 failed"
 python3 "$T/build_fixed_amg.py" "$OUT/models/amg" || die "step 3 failed"
 
-log "step 4 of 5: twelve neural AMG models with a learned fallback (six with the fallback to Flow default only)"
+log "step 4 of 5: twelve neural AMG models with a fallback (six with the tuned fallback, six with the default fallback)"
 python3 "$T/train_reliability_selector.py" "$OUT/models/amg" "$OUT/training.json" || die "step 4 failed"
 
 log "step 5 of 5: the new models against models/md5.txt"

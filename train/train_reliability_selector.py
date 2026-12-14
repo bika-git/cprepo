@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Train the neural AMG model with a learned fallback (learned_reliability_<set>.model; "Neural choice" in
-the table), one Flow model file per training set: all5 and the five hold-out sets noSPE11A, noSPE11B,
+"""Train the neural AMG model with a tuned fallback (learned_reliability_<set>.model; "Neural, tuned
+fallback" in the table), one Flow model file per training set: all5 and the five hold-out sets noSPE11A, noSPE11B,
 noSPE9, noNORNE, noSMEAHEIA.
 
 What the model is.  The Seed 0 neural AMG model of the same set (5in_lodo_<set>_p1, inputs 25 1 21 24 4)
@@ -20,8 +20,8 @@ What is fitted here.
     in slot 5 and held constant outside the training range.  Tuned is picked where the gain is above 2 %.
 Both parts are written as ReLU layers into the one model file (input layout 25 1 21 24 4 5 11 14, in .meta).
 
-The same parts also give learned_reliability_default_fallback_<set>.model ("Neural choice (Fallback to Flow
-default only)" in the table), with one change in the last layer: on an unfamiliar system it always picks
+The same parts also give learned_reliability_default_fallback_<set>.model ("Neural, default fallback" in
+the table), with one change in the last layer: on an unfamiliar system it always picks
 Flow's default setting, never the tuned one.  On a familiar system it picks as learned_reliability_<set>.
 
 Input files, beside this script (see README.md):

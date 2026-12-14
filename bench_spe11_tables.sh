@@ -5,14 +5,16 @@
 # Per deck, seen (model set all5: the deck is a training deck) and unseen (noSPE11A or noSPE11B: the models
 # were trained without it):
 #   Flow default        Flow as it is (the neural code switched off); DEFAULT_RUNS runs
-#   Neural choice       neural AMG model with a learned fallback + the three-of-three neural abort model
-#   Neural choice, fallback to Flow default only (+ 3/3 abort)
+#   Neural, tuned fallback
+#                       neural AMG model with a tuned fallback + the three-of-three neural abort model
+#   Neural, default fallback
+#                       the same with a default fallback (Flow's default setting only, never the tuned one)
 #   Pure neural         the Seed 0 neural AMG model + the three-of-three neural abort model
 #   Abort alone         the three-of-three and the two-of-three neural abort model; each abort seed model;
 #                       each seed model and the three-of-three model waiting for the first failed linear solve
 #   AMG alone           each neural AMG seed model from the first time step, and waiting for the first failed
 #                       linear solve
-#   Fixed AMG + abort   damping 1.3 / target 1200 (the fixed setting of Neural choice's fallback) and 1.6 / 600
+#   Fixed AMG + abort   damping 1.3 / target 1200 (the setting of the tuned fallback) and 1.6 / 600
 #                       at every rebuild, through a model file, + the three-of-three neural abort model
 #   Fixed AMG, no model 1.3 / 1200 at every rebuild through a model file; plain Flow with one AMG setting for
 #                       the whole run (a linear-solver file): the settings of the deck's sweep that give other

@@ -29,7 +29,7 @@ What this folder does not do is record the Flow runs again. That takes the sweep
 | 1 | `unpack_data.py` | `OUT/data/`: the recorded runs, each file checked against `data/MANIFEST.sha256` | `data/training_data.tar.xz` |
 | 2 | `train.sh` | 18 neural AMG models `amg/5in_lodo_<set>_p{1,2,3}` and 18 neural abort models `abort/cnv_lodo_<set>_s{0,1,2}` | the recorded runs |
 | 3 | `build_unanimous_abort.py`, `build_majority_abort.py`, `build_fixed_amg.py` | 6 three-of-three neural abort models `abort/cnv_lodo_<set>_unanimous`, 6 two-of-three `abort/cnv_lodo_<set>_majority`, 2 fixed AMG settings `amg/fixed_<setting>` | the abort models of step 2; nothing is trained |
-| 4 | `train_reliability_selector.py` | 6 neural AMG models with a learned fallback `amg/learned_reliability_<set>` and 6 with the fallback to Flow default only `amg/learned_reliability_default_fallback_<set>` | the Seed 0 AMG models of step 2, `states/`, `training_windows.csv` |
+| 4 | `train_reliability_selector.py` | 6 neural AMG models with a tuned fallback `amg/learned_reliability_<set>` and 6 with a default fallback `amg/learned_reliability_default_fallback_<set>` | the Seed 0 AMG models of step 2, `states/`, `training_windows.csv` |
 | 5 | `check_models.py` | the comparison with `models/md5.txt` | |
 
 Steps 2 and 4 run the programs in `programs/`, which are copies from opm-simulators (`programs/README.md`).
@@ -122,11 +122,11 @@ median of the three outputs: Flow gives up when at least two seed models agree. 
 **Fixed AMG setting as a model file** (`build_fixed_amg.py`; the SPE11 tables). A model file whose answer
 is one setting, damping 1.3 / target 1200 or 1.6 / 600, whatever the solver's state. Nothing is trained.
 
-**Neural AMG model with a learned fallback** (`train_reliability_selector.py`; "Neural choice" in the
-table). The Seed 0 neural AMG model of the set, weights unchanged, plus three inputs that say whether the
+**Neural AMG model with a tuned fallback** (`train_reliability_selector.py`; "Neural, tuned fallback" in
+the table). The Seed 0 neural AMG model of the set, weights unchanged, plus three inputs that say whether the
 linear system looks like one of the training decks: nonzeros per matrix row, block size and number of
 phases. Two things are fitted: how far a system is from each training deck, and, for a system that is far
-from all of them, whether a fixed setting (damping 1.3, target 1200) or Flow's default is the better
+from all of them, whether a fixed tuned setting (damping 1.3, target 1200) or Flow's default is the better
 fallback. Its inputs:
 
 - `states/<deck>/<first>-<end>.csv`: the solver's state before each linear solve of a window of report
@@ -136,8 +136,8 @@ fallback. Its inputs:
   the opm-simulators commit that `setup_bench_env.sh` pins, at 32 ranks x 2 threads, pinned. The trainer
   uses the `tuned` and `stock` columns.
 
-**Neural AMG model with the fallback to Flow default only** (also `train_reliability_selector.py`; "Neural
-choice (Fallback to Flow default only)" in the table). The model above with the fixed setting taken out of
+**Neural AMG model with a default fallback** (also `train_reliability_selector.py`; "Neural, default
+fallback" in the table). The model above with the fixed setting taken out of
 its last layer: a familiar system gets the Seed 0 answer, an unfamiliar one always Flow's default setting.
 Nothing more is fitted. The trainer checks both on the recorded states: on every state the model above
 calls familiar, the two give the same setting, and on every other state the new one gives Flow's default.
@@ -159,7 +159,7 @@ one x86-64 Linux machine:
 |---|---|
 | Python 3.12.3, numpy 1.26.4, scipy 1.11.4 from Ubuntu 24.04 (OpenBLAS 0.3.26) | all 124 files byte for byte as in `models/` |
 | the same numpy and scipy from PyPI, in a virtual environment (`requirements.txt`; numpy's own OpenBLAS) | all 124 files byte for byte |
-| Python 3.10.9, numpy 1.23.5 with Intel MKL, scipy 1.10.0 (Anaconda) | the 30 abort models and the 2 fixed AMG settings byte for byte; 17 of the 18 neural AMG models, and the 12 models with a learned fallback built on them, come out with other weights |
+| Python 3.10.9, numpy 1.23.5 with Intel MKL, scipy 1.10.0 (Anaconda) | the 30 abort models and the 2 fixed AMG settings byte for byte; 17 of the 18 neural AMG models, and the 12 models with a fallback built on them, come out with other weights |
 
 So, to get the models of `models/`:
 

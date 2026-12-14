@@ -154,8 +154,8 @@ what_of() {   # "deck: <deck>  arm: <arm>" of a run, for the screen
         default)       w="Flow default, run $(( ${s:-0} + 1 ))"; set= ;;
         amg)           w="AMG" ;;
         pure_neural)   w="pure neural" ;;
-        neural_choice) w="neural choice" ;;
-        neural_choice_default_fallback) w="neural choice, default fallback" ;;
+        neural_choice) w="neural with tuned fallback" ;;
+        neural_choice_default_fallback) w="neural with default fallback" ;;
         amg_after_failure)             w="AMG after a failure" ;;
         abort_after_failure)           w="abort after a failure" ;;
         abort_unanimous)               w="abort 3/3" ;;
